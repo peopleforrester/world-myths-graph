@@ -1,4 +1,4 @@
-Phase: 2.3 Verify
+Phase: 3.3 Promote
 Approved: 2026-12-09T16:13:58Z by Michael (sha256:3046c8752278)
 
 <!-- ABOUTME: Where world-myths-graph stands: phase, plan and what comes next. -->
@@ -17,7 +17,7 @@ answers recorded in its Decisions section.
 - [x] Loader to snapshot: 5,406 nodes and 9,217 relationships from Wikidata (5,314 figures, 33 pantheons)
 - [x] Explorer built: splash, atlas of painted roundels, figure card, bridges, motifs, family path, Cypher panel; e2e green in Chrome on the fixture graph
 - [x] Roundel art for all 33 pantheons plus the splash (art/generate.py)
-- [ ] Snapshot from the full graph, screenshots for the gallery, deploy to GitHub Pages (the minimum entry)
+- [x] Deployed 2026-12-10 to https://peopleforrester.github.io/world-myths-graph/ (main 5097250); gallery screenshots in docs/images
 - [ ] Embeddings and Kindred spirits
 - [ ] Motif map
 - [ ] Local Neo4j container round trip with relate pull and push
