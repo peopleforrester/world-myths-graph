@@ -28,3 +28,29 @@ no run against a live remote, which a deadline build should not be first to
 test.
 **Status:** Revisit when the entry is submitted and Aura is wanted for a talk.
 **Do not suggest:** Aura Free as a fallback for the e2e test.
+
+## 2026-12-09T22:30:00Z · 1.2 · Amendment: art direction changed to painted pantheons
+
+Michael asked mid-build for the page to be "large flamboyant and showy as well
+as functional", with bright art in the spirit of the Hades video game covering
+every pantheon, at least one per continent. The celestial-atlas section of
+`docs/architecture.md` was replaced by "the gods in full color": original
+generated roundel art per pantheon, an aubergine ground with one blazing color
+per continent, Grenze Gotisch with Alegreya Sans. Living traditions are drawn
+as emblems and landscapes, not as game characters. The approved sha above
+covers the plan before this change; the rest of the plan stands.
+
+## 2026-12-09T22:30:00Z · 2.2 · Rejected approaches
+
+### REJECTED: Pinning sigma 3 to keep @sigma/edge-curve
+**Why:** sigma 4.0.6 (2026-11-10) is current and has curved edge paths built
+in (`pathCurved` from `sigma/rendering`); the plugin only targets sigma 3.
+**Status:** Permanent.
+**Do not suggest:** downgrading sigma or adding @sigma/edge-curve back.
+
+### REJECTED: SPARQL (WDQS) for the loader
+**Why:** WDQS answered 429 "Aggressively rate-limiting to 1 req / min" during
+an outage on 2026-12-09; the MediaWiki search API with `haswbstatement` returns
+the same members (checked: Greek 328 direct, Norse 508 by P1080).
+**Status:** Revisit when WDQS is out of its outage mode.
+**Do not suggest:** per-class SPARQL queries with retries.

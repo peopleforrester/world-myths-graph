@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- ABOUTME: The explorer's single page: splash, the painted atlas, the cartouche of views and the figure card. -->
+<!-- ABOUTME: All data arrives from Relate running in a worker; this file holds only structure. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Myths in a Graph</title>
+  <meta name="description" content="Gods, heroes and monsters of 33 pantheons on six continents, from Wikidata, explored with Relate running in your browser.">
+</head>
+<body>
+  <section id="splash" aria-labelledby="title">
+    <div class="splash-inner">
+      <h1 id="title">World Myths</h1>
+      <p class="tagline">Gods, heroes and monsters of 33 pantheons on six continents, joined wherever two cultures tell of the same being.</p>
+      <div class="load" role="status" aria-live="polite">
+        <div class="load-track"><div id="load-bar"></div></div>
+        <p id="load-stage">Waking the engine…</p>
+      </div>
+      <button id="enter" disabled>Enter the pantheons</button>
+      <p class="fineprint">The graph database runs in this tab: Relate by Neo4j, compiled to WebAssembly. Made for Chrome. Data from Wikidata (CC0).</p>
+    </div>
+  </section>
+
+  <main id="stage">
+    <div id="roundels" aria-hidden="true"></div>
+    <div id="atlas" aria-label="Atlas of the world's pantheons"></div>
+  </main>
+
+  <aside id="cartouche" aria-label="Explore">
+    <p class="brand">World Myths</p>
+    <div class="search">
+      <label for="search" class="sr">Find a figure</label>
+      <input id="search" type="search" placeholder="Find a god, hero or monster" autocomplete="off">
+      <ul id="search-list" class="results"></ul>
+    </div>
+    <nav class="views" aria-label="Views">
+      <button class="view" data-view="atlas" aria-pressed="true">Atlas</button>
+      <button class="view" data-view="bridges" aria-pressed="false">Bridges</button>
+      <button class="view" data-view="motifs" aria-pressed="false">Motifs</button>
+      <button class="view" data-view="path" aria-pressed="false">Family path</button>
+    </nav>
+    <div id="panel"></div>
+    <fieldset class="continents">
+      <legend>Continents</legend>
+      <button class="continent" data-continent="europe" aria-pressed="true">Europe</button>
+      <button class="continent" data-continent="africa" aria-pressed="true">Africa</button>
+      <button class="continent" data-continent="asia" aria-pressed="true">Asia</button>
+      <button class="continent" data-continent="north_america" aria-pressed="true">North America</button>
+      <button class="continent" data-continent="south_america" aria-pressed="true">South America</button>
+      <button class="continent" data-continent="oceania" aria-pressed="true">Oceania</button>
+    </fieldset>
+  </aside>
+
+  <aside id="card" aria-live="polite" aria-label="Figure">
+    <button id="card-close" aria-label="Close">×</button>
+    <div id="card-body"></div>
+  </aside>
+
+  <section id="cypher" aria-label="The Cypher behind this view">
+    <button id="cypher-toggle">Cypher</button>
+    <div class="cypher-body">
+      <pre id="cypher-text"></pre>
+      <p><code id="cypher-params"></code></p>
+      <p id="cypher-meta"></p>
+    </div>
+  </section>
+  <p id="toast" role="alert"></p>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+# ABOUTME: The Wikidata items and rules the loader uses: pantheons, their regions, motifs and flood stories.
+# ABOUTME: Every id here is checked against Wikidata on each load; a missing label or coordinate stops the run.
+#
+# Membership comes from one of two sourced rules per pantheon:
+#   classes:  the figure is an instance (P31, through P279*) of a per-culture deity class
+#   terms:    the figure's English Wikidata description names the culture and a mythic role
+# region: the item whose coordinates (P625) place the pantheon on the map.
+
+continents:
+  europe: Europe
+  africa: Africa
+  asia: Asia
+  north_america: North America
+  south_america: South America
+  oceania: Oceania
+
+pantheons:
+  - {key: greek, name: Greek, continent: europe, region: Q11772, place: Ancient Greece, classes: [Q22989102]}
+  - {key: roman, name: Roman, continent: europe, region: Q1747689, place: Ancient Rome, classes: [Q11688446]}
+  - {key: etruscan, name: Etruscan, continent: europe, region: Q206730, place: Etruria, classes: [Q42593818]}
+  - {key: norse, name: Norse, continent: europe, region: Q21195, place: Scandinavia, classes: [Q16513881], mythology: Q128285}
+  - {key: celtic, name: Celtic, continent: europe, region: Q38060, place: Gaul, classes: [Q465434], mythology: Q1106575}
+  - {key: slavic, name: Slavic, continent: europe, region: Q212, place: Ukraine, classes: [Q4436935]}
+  - {key: finnish, name: Finnish, continent: europe, region: Q33, place: Finland, terms: "Finnish", mythology: Q939935}
+  - {key: baltic, name: Baltic, continent: europe, region: Q36, place: Poland, terms: "Baltic|Lithuanian|Latvian|Prussian"}
+  - {key: egyptian, name: Egyptian, continent: africa, region: Q11768, place: Ancient Egypt, classes: [Q146083]}
+  - {key: yoruba, name: Yoruba, continent: africa, region: Q1033, place: Nigeria, classes: [Q290460], terms: "Yoruba"}
+  - {key: akan, name: Akan, continent: africa, region: Q117, place: Ghana, terms: "Akan|Ashanti"}
+  - {key: zulu, name: Zulu, continent: africa, region: Q258, place: South Africa, terms: "Zulu"}
+  - {key: vodun, name: Fon and Vodun, continent: africa, region: Q962, place: Benin, terms: "Vodun|Fon "}
+  - {key: mesopotamian, name: Mesopotamian, continent: asia, region: Q11767, place: Mesopotamia, classes: [Q61961377]}
+  - {key: canaanite, name: Canaanite, continent: asia, region: Q801, place: Israel, terms: "Canaanite|Ugaritic|Phoenician"}
+  - {key: hittite, name: Hittite, continent: asia, region: Q43, place: Turkey, terms: "Hittite|Hurrian"}
+  - {key: persian, name: Persian, continent: asia, region: Q794, place: Iran, terms: "Zoroastrian|Persian myth|Iranian myth"}
+  - {key: hindu, name: Hindu, continent: asia, region: Q668, place: India, classes: [Q979507]}
+  - {key: chinese, name: Chinese, continent: asia, region: Q29520, place: China, classes: [Q3027597, Q16010566], mythology: Q210677}
+  - {key: shinto, name: Japanese, continent: asia, region: Q17, place: Japan, classes: [Q524158], mythology: Q814158}
+  - {key: korean, name: Korean, continent: asia, region: Q884, place: South Korea, terms: "Korean"}
+  - {key: philippine, name: Philippine, continent: asia, region: Q928, place: Philippines, terms: "Philippine|Tagalog|Visayan|Filipino"}
+  - {key: aztec, name: Aztec, continent: north_america, region: Q2608489, place: Aztec Empire, classes: [Q32066628]}
+  - {key: maya, name: Maya, continent: north_america, region: Q774, place: Guatemala, classes: [Q42594143]}
+  - {key: lakota, name: Lakota, continent: north_america, region: Q1211, place: South Dakota, terms: "Lakota|Sioux"}
+  - {key: navajo, name: Navajo, continent: north_america, region: Q1588, place: Arizona, terms: "Navajo|Diné"}
+  - {key: inuit, name: Inuit, continent: north_america, region: Q2575, place: Nunavut, terms: "Inuit"}
+  - {key: inca, name: Inca, continent: south_america, region: Q28573, place: Inca Empire, classes: [Q50549261], terms: "Inca"}
+  - {key: guarani, name: Guaraní, continent: south_america, region: Q733, place: Paraguay, terms: "Guaraní|Guarani"}
+  - {key: mapuche, name: Mapuche, continent: south_america, region: Q298, place: Chile, terms: "Mapuche"}
+  - {key: hawaiian, name: Hawaiian, continent: oceania, region: Q782, place: Hawaii, terms: "Hawaiian"}
+  - {key: maori, name: Māori, continent: oceania, region: Q664, place: New Zealand, classes: [Q47488303], terms: "Māori|Maori"}
+  - {key: aboriginal, name: Aboriginal Australian, continent: oceania, region: Q408, place: Australia, terms: "Aboriginal"}
+
+# Role motifs: a figure has the motif when it is an instance (P31) of the role class.
+role_motifs:
+  - {key: sun, name: The sun, class: Q511056}
+  - {key: moon, name: The moon, class: Q1569856}
+  - {key: war, name: War, class: Q41863069}
+  - {key: death, name: Death and the underworld, class: Q2803758}
+  - {key: creation, name: Creation, class: Q635155}
+  - {key: fertility, name: Fertility, class: Q1470705}
+  - {key: love, name: Love, class: Q1670614}
+  - {key: nature, name: Nature, class: Q13405593}
+  - {key: rising, name: Dying and rising, class: Q642405}
+  - {key: sovereign, name: King of the gods, class: Q1589492}
+
+# Story motifs: each story is a Wikidata instance of the motif's class; its tellers and
+# characters are listed here, each id checked against Wikidata on load.
+story_motifs:
+  - key: flood
+    name: The great flood
+    class: Q134052
+    stories:
+      - {qid: Q955641, culture: mesopotamian, figures: [Q767983]}
+      - {qid: Q10436112, culture: mesopotamian, figures: [Q206754]}
+      - {qid: Q4752847, culture: greek, figures: [Q207715, Q622809]}
+      - {qid: Q4006102, culture: inca, figures: [Q209605]}
+      - {qid: Q7800814, culture: aboriginal, figures: []}
+      - {qid: Q5450833, culture: finnish, figures: []}
+      - {qid: Q5532837, culture: hebrew, figures: [Q81422]}
+
+# Cultures that tell a story but have no pantheon in the graph.
+extra_cultures:
+  - {key: hebrew, name: Hebrew, continent: asia, region: Q801, place: Israel}
+
+# Kind of a figure, from the English labels of its P31 classes or, failing that, its description.
+kinds:
+  god: "\\b(god|goddess|deity|deities|kami|orisha|loa|lwa|divinity|bodhisattva)\\b"
+  creature: "\\b(creature|monster|animal|serpent|dragon|hybrid|giant|warg|horse|beast|bird|spirit|demon|undead)\\b"
+  hero: "\\b(hero|heroes|demigod|heroine|warrior|king|queen|prince|princess|legendary figure)\\b"

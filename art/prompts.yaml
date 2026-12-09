@@ -1,0 +1,56 @@
+# ABOUTME: Prompts for the explorer's original artwork: a shared style, the title splash and one roundel per pantheon.
+# ABOUTME: Living traditions are shown through emblems, landscape and pattern, never as stylized action heroes.
+style: >-
+  Original illustration. Lavish, flamboyant painted key art: thick confident ink outlines over
+  vivid painterly brushwork, extremely saturated luminous jewel tones (molten orange, hot magenta,
+  electric teal, gold leaf, lapis blue) blazing against a deep aubergine ground, strong glowing rim
+  light, radiant halos and swirling ember sparks, gilded ornament, ornate border motifs drawn from
+  the culture's own art. Heroic, theatrical, celebratory, bright rather than gloomy. No text, no
+  letters, no logos, no watermark.
+roundel: >-
+  Circular medallion composition centered in a square frame, the subject filling a circle with a
+  dark ground in the four corners.
+respectful: >-
+  Show this living tradition with respect: sacred landscape, emblems, patterns, natural elements
+  and symbolic forms in the culture's own artistic vocabulary, with no caricature and no depiction
+  of a sacred being as a game character.
+splash: >-
+  A wide panoramic gathering of the world's ancient mythologies on a grand cosmic stage: a Greek
+  thunder-god with lightning, a one-eyed Norse sky-father with ravens, a falcon-headed Egyptian god
+  with a sun disk, a feathered-serpent of Mesoamerica coiling through the sky, an Inca sun-disk
+  blazing, a Mesopotamian winged guardian, a Celtic antlered figure, golden threads of light
+  connecting all of them like a vast glowing network across the composition.
+pantheons:
+  greek: {living: false, subject: "Zeus on Olympus hurling a lightning bolt, with Athena's owl and Poseidon's trident, marble columns and laurel, Greek red-figure pottery border"}
+  roman: {living: false, subject: "Jupiter with an eagle and thunderbolt, Mars in a crested helmet, a she-wolf, Roman eagle standards and mosaic border"}
+  etruscan: {living: false, subject: "Etruscan sky god Tinia with lightning, a winged Vanth figure, Etruscan tomb-painting style with banqueting dolphins and waves border"}
+  norse: {living: false, subject: "one-eyed Odin with spear and two ravens, Thor swinging his hammer beneath the World Tree Yggdrasil, Viking knotwork border"}
+  celtic: {living: false, subject: "the antlered god Cernunnos seated with a torc and a ram-horned serpent, a cauldron, Celtic spiral and triskele border"}
+  slavic: {living: false, subject: "Perun the thunder god with an axe atop an oak, a dragon-serpent coiled below, Slavic embroidery-pattern border"}
+  finnish: {living: false, subject: "the sage Väinämöinen playing the kantele beside a lake under northern lights, the Sampo mill glowing, Karelian ornament border"}
+  baltic: {living: false, subject: "the Baltic sun goddess Saulė riding across the sky, amber and oak, Lithuanian sash-weave pattern border"}
+  egyptian: {living: false, subject: "falcon-headed Horus with a sun disk, jackal-headed Anubis weighing a heart against a feather, pyramids and lotus, hieroglyph-free Egyptian frieze border"}
+  mesopotamian: {living: false, subject: "Ishtar with an eight-pointed star and lions, a winged bull guardian, ziggurat, Babylonian glazed-brick border"}
+  canaanite: {living: false, subject: "the storm god Baal with a raised club and lightning spear over the sea, cedars and a crescent, Phoenician ivory-carving border"}
+  hittite: {living: false, subject: "the Hittite storm god Tarhunt riding a bull-drawn chariot, mountains of Anatolia, Hittite relief-carving border"}
+  persian: {living: false, subject: "a Persian winged sun disk over a sacred fire altar, the mythic Simurgh bird with peacock plumage, Persian miniature-painting border"}
+  aztec: {living: false, subject: "Quetzalcoatl the feathered serpent coiling around a sun stone, Huitzilopochtli with a hummingbird helm, Aztec codex-style border"}
+  maya: {living: false, subject: "the Maya maize god rising, the Hero Twins playing the ballgame, a jaguar and a pyramid, Maya glyph-free carved border"}
+  inca: {living: false, subject: "Inti the golden sun face blazing over the Andes, Viracocha with a staff, a condor, terraces, Inca textile-pattern border"}
+  hindu: {living: true, subject: "a lotus blooming from cosmic waters, a coiled serpent of eternity, a discus of light and a conch shell, temple spires at dawn, kolam and mandala border"}
+  chinese: {living: false, subject: "a celestial dragon among clouds, a phoenix, Nüwa mending the sky with five-colored stones, Chinese cloud-scroll border"}
+  shinto: {living: true, subject: "a vermilion torii gate in mist, the rising sun, a sacred mirror, a jewel and a sword, a fox guardian statue, wave and cherry pattern border"}
+  korean: {living: false, subject: "a tiger and a magpie beneath a pine on a sacred mountain, the bear of the founding myth, Korean dancheong pattern border"}
+  philippine: {living: false, subject: "the moon-swallowing sea serpent Bakunawa rising over island seas, a sarimanok bird, Philippine okir carving border"}
+  yoruba: {living: true, subject: "a crown of beads, a double-headed axe of thunder, a river in golden light, cowrie shells, Yoruba adire cloth pattern border"}
+  akan: {living: false, subject: "Anansi the spider weaving a golden web of stories, a sky full of story-threads, Akan adinkra and kente pattern border"}
+  zulu: {living: true, subject: "a great blue sky over rolling hills, a lightning bird, a reed bed of creation, Zulu beadwork pattern border"}
+  vodun: {living: true, subject: "a rainbow serpent arcing over a palm forest, a cosmic gourd split into sky and earth, Fon applique-cloth pattern border"}
+  lakota: {living: true, subject: "the open Great Plains under a vast star sky, a buffalo herd, the sun and four directions, Plains quillwork pattern border"}
+  navajo: {living: true, subject: "red mesas and sacred mountains at sunrise, corn and a rainbow, Navajo weaving-pattern border"}
+  inuit: {living: true, subject: "Arctic sea under the aurora, a whale and seals beneath the ice, an igloo and kayak, Inuit print-art pattern border"}
+  guarani: {living: true, subject: "a lush forest by a great waterfall, a jaguar and the sun and moon brothers in the sky, Guaraní basketry pattern border"}
+  mapuche: {living: true, subject: "a volcano and a sacred araucaria tree, two great serpents of land and sea, Mapuche silverwork and textile pattern border"}
+  hawaiian: {living: true, subject: "a volcano with flowing lava meeting the ocean, a shark, a feathered cloak pattern, Hawaiian kapa cloth border"}
+  maori: {living: true, subject: "sky and earth separating with light pouring between them, a great ocean voyaging canoe, Māori kōwhaiwhai scroll border"}
+  aboriginal: {living: true, subject: "a rainbow serpent winding through a red desert landscape under the night sky, waterholes and stars, rendered as landscape not as a figure"}

@@ -1,0 +1,75 @@
+# ABOUTME: Integration test: every Cypher statement the page runs, run by Relate on a snapshot the page would load.
+# ABOUTME: Builds the snapshot with the real build script and reads the statements from the page's own modules.
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import relate
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
+EXPORT = """
+import * as Q from './src/queries.ts';
+import * as S from './src/schema.ts';
+console.log(JSON.stringify({
+  queries: Q, constraints: S.constraints(), labels: S.LABELS, fulltext: S.FULLTEXT,
+  loadRels: Object.fromEntries(Object.keys(S.ENDS).map((t) => [t, S.loadRels(t)])),
+  loadNode: S.loadNodes('LABEL'),
+}));
+"""
+PARAMS = {
+    "FIGURE_CARD": {"key": "Q34201"},
+    "SEARCH": {"q": "zeu*"},
+    "FAMILY_PATH": {"from": "Q122248", "to": "Q41484"},
+    "ROLE_MOTIF": {"key": "sun"},
+    "STORY_MOTIF": {"key": "flood"},
+}
+
+pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+
+
+@pytest.fixture(scope="module")
+def page_db(tmp_path_factory):
+    out = tmp_path_factory.mktemp("snap") / "snapshot.json"
+    env = {"GRAPH": str(ROOT / "tests" / "fixtures" / "graph.json"), "OUT": str(out)}
+    subprocess.run(["node", "scripts/build-snapshot.ts"], cwd=WEB, check=True,
+                   capture_output=True, env={**__import__("os").environ, **env})
+    st = json.loads(subprocess.run(["node", "--input-type=module", "-e", EXPORT], cwd=WEB,
+                                   check=True, capture_output=True, text=True).stdout)
+    snap = json.loads(out.read_text())
+    db = relate.Database(":memory:")
+    for c in st["constraints"]:
+        db.execute(c)
+    for label in st["labels"]:
+        if snap["nodes"].get(label):
+            db.execute(st["loadNode"].replace("LABEL", label), {"rows": snap["nodes"][label]})
+    for type_, rows in snap["rels"].items():
+        db.execute(st["loadRels"][type_], {"rows": rows})
+    db.execute(st["fulltext"])
+    return db, st["queries"], snap
+
+
+def rows(db, statement, params=None):
+    r = db.execute(statement, params) if params else db.execute(statement)
+    return r.data() if callable(r.data) else r.data
+
+
+def test_every_page_statement_runs(page_db):
+    db, queries, _ = page_db
+    for name, statement in queries.items():
+        rows(db, statement, PARAMS.get(name))
+
+
+def test_views_return_what_the_page_expects(page_db):
+    db, q, snap = page_db
+    assert len(rows(db, q["ATLAS_FIGURES"])) == len(snap["nodes"]["Figure"])
+    assert rows(db, q["BRIDGES"])[0]["aName"] in ("Zeus", "Jupiter")
+    card = rows(db, q["FIGURE_CARD"], PARAMS["FIGURE_CARD"])[0]
+    assert card["name"] == "Zeus" and card["elsewhere"][0]["name"] == "Jupiter"
+    path = rows(db, q["FAMILY_PATH"], PARAMS["FAMILY_PATH"])[0]
+    assert [f["name"] for f in path["figures"]] == ["Heracles", "Zeus", "Hermes"]
+    flood = {r["culture"] for r in rows(db, q["STORY_MOTIF"], PARAMS["STORY_MOTIF"])}
+    assert {"greek", "mesopotamian", "hebrew"} <= flood
+    assert rows(db, q["SEARCH"], PARAMS["SEARCH"])[0]["name"] == "Zeus"

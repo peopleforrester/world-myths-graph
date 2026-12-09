@@ -1,4 +1,4 @@
-Phase: 1.3 Approve
+Phase: 2.3 Verify
 Approved: 2026-12-09T16:13:58Z by Michael (sha256:3046c8752278)
 
 <!-- ABOUTME: Where world-myths-graph stands: phase, plan and what comes next. -->
@@ -14,10 +14,12 @@ The plan is `docs/architecture.md` (issue #2), approved with Michael's
 answers recorded in its Decisions section.
 
 - [x] Approve the architecture
-- [ ] Loader to snapshot
-- [ ] Explorer on the snapshot, deployed to GitHub Pages (the minimum entry)
+- [ ] Loader to snapshot (pipeline written and tested; full Wikidata run in progress, rate limited)
+- [x] Explorer built: splash, atlas of painted roundels, figure card, bridges, motifs, family path, Cypher panel; e2e green in Chrome on the fixture graph
+- [x] Roundel art for all 33 pantheons plus the splash (art/generate.py)
+- [ ] Snapshot from the full graph, screenshots for the gallery, deploy to GitHub Pages (the minimum entry)
 - [ ] Embeddings and Kindred spirits
 - [ ] Motif map
-- [ ] Aura round trip with relate pull and push
-- [ ] Test commands in AGENTS.md (issue #1)
+- [ ] Local Neo4j container round trip with relate pull and push
+- [x] Test commands in AGENTS.md (issue #1)
 - [ ] Write-up blanks filled in talks-knowledge, by issue

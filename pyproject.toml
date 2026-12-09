@@ -1,0 +1,29 @@
+[project]
+name = "world-myths-graph"
+version = "0.1.0"
+description = "Gods, heroes and creatures across pantheons, from Wikidata, explored in Relate in the browser"
+requires-python = ">=3.14"
+dependencies = [
+    "httpx==0.29.0",
+    "pyyaml==6.0.4",
+    "tqdm==4.70.1",
+    "relate-db==1.6.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["e2e: needs a Neo4j container and the relate CLI"]
+addopts = "-m 'not e2e'"
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]

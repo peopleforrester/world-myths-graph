@@ -1,1 +1,8 @@
 tmp/
+.venv/
+__pycache__/
+node_modules/
+web/dist/
+stores/
+data/raw/
+web/public/relate/

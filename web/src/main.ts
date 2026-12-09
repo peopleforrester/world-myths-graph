@@ -1,0 +1,419 @@
+// ABOUTME: The explorer page: splash, the painted atlas of pantheons, search, views and the figure card.
+// ABOUTME: Every figure, link and list on screen comes from Cypher run by Relate inside this page.
+import '@fontsource/grenze-gotisch/600.css';
+import '@fontsource/grenze-gotisch/800.css';
+import '@fontsource/alegreya-sans/400.css';
+import '@fontsource/alegreya-sans/700.css';
+import './style.css';
+
+import Graph from 'graphology';
+import Sigma, { DEFAULT_STYLES } from 'sigma';
+import { pathCurved, pathLine } from 'sigma/rendering';
+
+import { CONTINENT_COLOR, GOLD, nodeSize } from './palette.ts';
+import { Engine, type Envelope } from './engine.ts';
+import * as Q from './queries.ts';
+
+type Row = Record<string, unknown>;
+interface Pantheon {
+  key: string; name: string; continent: string; continentName: string; place: string;
+  x: number; y: number; r: number; art: string; members: number;
+}
+
+const $ = <T extends HTMLElement>(sel: string): T => {
+  const el = document.querySelector<T>(sel);
+  if (!el) throw new Error(`missing element ${sel}`);
+  return el;
+};
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const BASE = import.meta.env.BASE_URL;
+
+const engine = new Engine();
+const graph = new Graph({ multi: false, type: 'directed', allowSelfLoops: false });
+const pantheons = new Map<string, Pantheon>();
+const continentOf = new Map<string, string>();
+let renderer: Sigma | null = null;
+
+const state = {
+  focus: null as Set<string> | null,
+  focusEdges: null as Set<string> | null,
+  hidden: new Set<string>(),
+  bridgesShown: reduced,
+};
+
+// ---------- Cypher panel ----------
+engine.onQuery((statement, params, env) => {
+  $('#cypher-text').textContent = statement;
+  $('#cypher-params').textContent = params ? JSON.stringify(params) : '';
+  $('#cypher-meta').textContent =
+    `${env.rows.length} rows in ${env.ms.toFixed(1)} ms, in this browser tab`;
+});
+
+// ---------- Splash and load ----------
+async function boot() {
+  $('#splash').style.backgroundImage = `url(${BASE}art/splash.webp)`;
+  const bar = $('#load-bar');
+  const stage = $('#load-stage');
+  try {
+    const opened = await engine.open((done, total, s) => {
+      bar.style.width = `${Math.round((done / total) * 100)}%`;
+      stage.textContent = `${s}… ${Math.round((done / total) * 100)}%`;
+    });
+    bar.style.width = '100%';
+    const c = (await engine.query(Q.COUNTS)).rows[0];
+    stage.textContent = opened.cached
+      ? `${c.figures} figures from ${c.pantheons} pantheons, already in this browser`
+      : `${c.figures} figures from ${c.pantheons} pantheons, loaded into Relate`;
+    await buildAtlas();
+    const enter = $<HTMLButtonElement>('#enter');
+    enter.disabled = false;
+    enter.focus();
+    enter.onclick = () => openAtlas();
+  } catch (e) {
+    stage.textContent = `The graph could not load: ${(e as Error).message}. Reload the page in Chrome.`;
+    $('#splash').classList.add('failed');
+    throw e;
+  }
+}
+
+function openAtlas() {
+  document.body.classList.add('entered');
+  if (reduced) return;
+  renderer?.getCamera().setState({ x: 0.5, y: 0.5, ratio: 2.2 });
+  renderer?.getCamera().animate({ ratio: 1 }, { duration: 1600, easing: 'cubicOut' });
+  window.setTimeout(() => {
+    state.bridgesShown = true;
+    renderer?.refresh();
+  }, 2300);
+}
+
+// ---------- Atlas ----------
+async function buildAtlas() {
+  for (const p of (await engine.query(Q.ATLAS_PANTHEONS)).rows as unknown as Pantheon[]) {
+    pantheons.set(p.key, p);
+    continentOf.set(p.key, p.continent);
+  }
+  for (const c of (await engine.query(Q.ATLAS_CULTURES_ONLY)).rows) {
+    continentOf.set(String(c.key), String(c.continent));
+    pantheons.set(String(c.key), { key: String(c.key), name: String(c.name), continent: String(c.continent),
+      continentName: '', place: '', x: Number(c.x), y: Number(c.y), r: Number(c.r), art: '', members: 0 });
+  }
+  for (const f of (await engine.query(Q.ATLAS_FIGURES)).rows) {
+    const home = String(f.home);
+    graph.addNode(String(f.key), {
+      x: Number(f.x), y: Number(f.y), label: String(f.name), home, kind: f.kind,
+      size: nodeSize(Number(f.fame ?? 0)), color: CONTINENT_COLOR[continentOf.get(home) ?? ''] ?? '#fff3e0',
+    });
+  }
+  for (const r of (await engine.query(Q.ATLAS_LINKS)).rows) {
+    const s = String(r.s);
+    const e = String(r.e);
+    if (!graph.hasNode(s) || !graph.hasNode(e) || graph.hasEdge(s, e)) continue;
+    const bridge = r.type === 'SAME_FIGURE_AS' && r.cross === true;
+    graph.addDirectedEdgeWithKey(`${r.type}:${s}:${e}`, s, e, {
+      path: bridge ? 'curved' : 'straight', rel: r.type, bridge,
+      size: bridge ? 2.4 : 0.6, color: bridge ? GOLD : 'rgba(255,243,224,0.16)',
+    });
+  }
+  renderer = new Sigma(graph, $('#atlas'), {
+    primitives: { edges: { paths: [pathLine(), pathCurved({ curvature: 0.35 })] } },
+    styles: {
+      nodes: {
+        ...DEFAULT_STYLES.nodes,
+        labelFont: 'Grenze Gotisch', labelSize: 15, labelColor: '#fff3e0',
+        backdropColor: '#12071a', backdropBorderColor: GOLD, backdropBorderWidth: 2,
+        backdropShadowColor: 'rgba(255,201,74,0.6)', backdropShadowBlur: 18,
+      },
+      edges: { ...DEFAULT_STYLES.edges, path: { attribute: 'path', defaultValue: 'straight' } },
+    },
+    settings: {
+      labelRenderedSizeThreshold: 9, stagePadding: 110, labelDensity: 0.6, minCameraRatio: 0.03, maxCameraRatio: 4,
+    },
+    nodeReducer: (key, data, attrs) => {
+      if (state.hidden.has(continentOf.get(String(attrs.home)) ?? '')) {
+        return { ...data, visibility: 'hidden' };
+      }
+      if (state.focus && !state.focus.has(key)) {
+        return { ...data, color: 'rgba(255,243,224,0.10)', label: null, zIndex: 0 };
+      }
+      if (state.focus) return { ...data, labelVisibility: 'visible', zIndex: 2 };
+      return data;
+    },
+    edgeReducer: (key, data, attrs) => {
+      const [, s, e] = key.split(':');
+      const hide = state.hidden.has(continentOf.get(graph.getNodeAttribute(s, 'home')) ?? '')
+        || state.hidden.has(continentOf.get(graph.getNodeAttribute(e, 'home')) ?? '');
+      if (hide || (attrs.bridge && !state.bridgesShown)) return { ...data, visibility: 'hidden' };
+      if (state.focusEdges) {
+        return state.focusEdges.has(key)
+          ? { ...data, color: GOLD, size: 3.2, zIndex: 3 }
+          : { ...data, visibility: attrs.bridge ? 'visible' : 'hidden', color: 'rgba(255,201,74,0.12)' };
+      }
+      return data;
+    },
+  });
+  buildRoundels();
+  renderer.on('clickNode', ({ node }) => showFigure(node));
+  renderer.on('clickStage', () => clearFocus());
+  renderer.on('enterNode', () => ($('#atlas').style.cursor = 'pointer'));
+  renderer.on('leaveNode', () => ($('#atlas').style.cursor = ''));
+  renderer.on('afterRender', placeRoundels);
+}
+
+function buildRoundels() {
+  const layer = $('#roundels');
+  const order = ['europe', 'africa', 'asia', 'north_america', 'south_america', 'oceania'];
+  for (const p of pantheons.values()) {
+    const el = document.createElement('div');
+    el.className = `roundel ${p.art ? '' : 'bare'}`;
+    el.dataset.key = p.key;
+    el.dataset.continent = p.continent;
+    el.style.setProperty('--glow', CONTINENT_COLOR[p.continent] ?? GOLD);
+    el.style.setProperty('--delay', `${300 + order.indexOf(p.continent) * 260}ms`);
+    if (p.art) el.style.backgroundImage = `url(${BASE}${p.art})`;
+    el.innerHTML = `<span class="roundel-name">${esc(p.name)}</span>`;
+    layer.appendChild(el);
+  }
+}
+
+function placeRoundels() {
+  if (!renderer) return;
+  for (const el of document.querySelectorAll<HTMLElement>('.roundel')) {
+    const p = pantheons.get(el.dataset.key!)!;
+    const c = renderer.graphToViewport({ x: p.x, y: p.y });
+    const edge = renderer.graphToViewport({ x: p.x + p.r, y: p.y });
+    const r = Math.abs(edge.x - c.x) * 1.08;
+    el.style.transform = `translate(${c.x - r}px, ${c.y - r}px)`;
+    el.style.width = el.style.height = `${2 * r}px`;
+    el.classList.toggle('small', r < 46);
+    el.classList.toggle('off', state.hidden.has(p.continent));
+  }
+}
+
+function setFocus(nodes: string[] | null, edges: string[] | null = null) {
+  state.focus = nodes ? new Set(nodes) : null;
+  state.focusEdges = edges ? new Set(edges) : null;
+  document.body.classList.toggle('focused', !!nodes);
+  renderer?.refresh();
+}
+
+function clearFocus() {
+  setFocus(null);
+  $('#card').classList.remove('open');
+}
+
+function flyTo(keys: string[]) {
+  if (!renderer || keys.length === 0) return;
+  const pts = keys.filter((k) => graph.hasNode(k)).map((k) => renderer!.getNodeDisplayData(k)!);
+  if (pts.length === 0) return;
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const ratio = Math.min(1, Math.max(0.22, span * 1.8));
+  // Keep the subject clear of the figure card: shift the camera right by half the card's width.
+  const cam = renderer.getCamera();
+  const open = $('#card').classList.contains('open');
+  const w = $('#atlas').clientWidth;
+  const shift = open
+    ? (renderer.viewportToFramedGraph({ x: w / 2 + 200, y: 0 }).x
+      - renderer.viewportToFramedGraph({ x: w / 2, y: 0 }).x) * (ratio / cam.ratio)
+    : 0;
+  cam.animate(
+    { x: (Math.max(...xs) + Math.min(...xs)) / 2 + shift, y: (Math.max(...ys) + Math.min(...ys)) / 2,
+      ratio },
+    { duration: reduced ? 0 : 900, easing: 'cubicInOut' },
+  );
+}
+
+// ---------- Figure card ----------
+const chip = (f: Row) =>
+  `<button class="chip" data-key="${esc(f.key)}" style="--c:${CONTINENT_COLOR[continentOf.get(String(f.home ?? '')) ?? ''] ?? GOLD}">${esc(f.name)}</button>`;
+
+const tag = (f: Row) =>
+  `<span class="chip" style="--c:${CONTINENT_COLOR[continentOf.get(String(f.home ?? '')) ?? ''] ?? GOLD}">${esc(f.name)}</span>`;
+
+async function showFigure(key: string) {
+  const f = (await engine.query(Q.FIGURE_CARD, { key })).rows[0];
+  if (!f) return;
+  const home = pantheons.get(String(f.home));
+  const fam = (title: string, rows: Row[]) =>
+    rows.length ? `<h3>${title}</h3><div class="chips">${rows.map((r) => chip({ ...r, home: graph.hasNode(String(r.key)) ? graph.getNodeAttribute(String(r.key), 'home') : '' })).join('')}</div>` : '';
+  const elsewhere = f.elsewhere as Row[];
+  $('#card-body').innerHTML = `
+    ${home?.art ? `<div class="card-art" style="background-image:url(${BASE}${home.art})"></div>` : ''}
+    <p class="card-kicker" style="color:${CONTINENT_COLOR[home?.continent ?? ''] ?? GOLD}">${esc(home?.name ?? '')} ${esc(f.kind === 'figure' ? 'figure' : f.kind)}</p>
+    <h2>${esc(f.name)}</h2>
+    <p class="card-desc">${esc(f.description) || 'Wikidata gives no description.'}</p>
+    ${elsewhere.length ? `<div class="elsewhere"><h3>The same figure elsewhere</h3><div class="chips">${elsewhere.map(chip).join('')}</div></div>` : ''}
+    ${fam('Parents', f.parents as Row[])}
+    ${fam('Consorts', f.consorts as Row[])}
+    ${fam('Children', f.children as Row[])}
+    ${(f.motifs as Row[]).length ? `<h3>Embodies</h3><div class="chips">${(f.motifs as Row[]).map((m) => `<button class="chip motif" data-motif="${esc(m.key)}">${esc(m.name)}</button>`).join('')}</div>` : ''}
+    ${(f.stories as string[]).length ? `<h3>Told in</h3><p>${(f.stories as string[]).map(esc).join(', ')}</p>` : ''}
+    <p class="card-source"><a href="https://www.wikidata.org/wiki/${esc(f.key)}" target="_blank" rel="noopener">${esc(f.key)} on Wikidata</a></p>`;
+  $('#card').classList.add('open');
+  const near = [key, ...graph.neighbors(key)];
+  setFocus(near, graph.edges(key));
+  flyTo(near);
+}
+
+// ---------- Search ----------
+async function search(q: string): Promise<Row[]> {
+  const words = q.trim().split(/\s+/).filter(Boolean).map((w) => `${w.replace(/[^\p{L}\p{N}]/gu, '')}*`);
+  if (!words.length || words.every((w) => w === '*')) return [];
+  return (await engine.query(Q.SEARCH, { q: words.join(' ') })).rows;
+}
+
+function wireSearch(input: HTMLInputElement, list: HTMLElement, pick: (row: Row) => void) {
+  let t = 0;
+  input.addEventListener('input', () => {
+    window.clearTimeout(t);
+    t = window.setTimeout(async () => {
+      const rows = await search(input.value);
+      list.innerHTML = rows.map((r) =>
+        `<li><button data-key="${esc(r.key)}"><b>${esc(r.name)}</b><span>${esc(pantheons.get(String(r.home))?.name ?? '')} · ${esc(String(r.description ?? '').slice(0, 60))}</span></button></li>`).join('');
+      list.querySelectorAll<HTMLButtonElement>('button').forEach((b, i) =>
+        (b.onclick = () => { list.innerHTML = ''; pick(rows[i]); }));
+    }, 140);
+  });
+}
+
+// ---------- Views ----------
+async function showBridges() {
+  const rows = (await engine.query(Q.BRIDGES)).rows;
+  $('#panel').innerHTML = `<h2>Bridges</h2><p class="lede">Wikidata records these figures as the same being, told by two cultures. ${rows.length} of them, the best known first.</p>
+    <ol class="bridges">${rows.map((r, i) => `<li><button class="bridge" data-i="${i}" aria-label="Show ${esc(r.aName)} and ${esc(r.bName)} on the atlas">${tag({ name: r.aName, home: r.aHome })}<span class="eq">is</span>${tag({ name: r.bName, home: r.bHome })}</button></li>`).join('')}</ol>`;
+  $('#panel').querySelectorAll<HTMLButtonElement>('.bridges > li > button').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const r = rows[Number(b.dataset.i)];
+      const a = String(r.a);
+      const z = String(r.b);
+      setFocus([a, z], graph.edges(a, z).concat(graph.edges(z, a)));
+      flyTo([a, z]);
+    };
+  });
+}
+
+async function showMotifs() {
+  const rows = (await engine.query(Q.MOTIFS)).rows;
+  $('#panel').innerHTML = `<h2>Motifs</h2><p class="lede">Roles and stories that recur across the world. Pick one to see who carries it in every culture.</p>
+    <div class="motifs">${rows.map((m) => `<button class="motif-btn" data-motif="${esc(m.key)}" data-type="${esc(m.type)}"><b>${esc(m.name)}</b><span>${esc(m.weight)} ${m.type === 'story' ? 'tellings' : 'figures'}</span></button>`).join('')}</div>
+    <div id="motif-result"></div>`;
+}
+
+async function showMotif(key: string, type: string) {
+  const out = document.querySelector<HTMLElement>('#motif-result');
+  if (type === 'story') {
+    const rows = (await engine.query(Q.STORY_MOTIF, { key })).rows;
+    const figs = rows.flatMap((r) => (r.figures as Row[]).map((f) => String(f.key)));
+    const cultures = new Set(rows.map((r) => String(r.culture)));
+    highlightRoundels(cultures);
+    setFocus(figs);
+    if (out) out.innerHTML = `<ol class="tellings">${rows.map((r) => `<li><b>${esc(r.cultureName)}</b> ${esc(r.name)} ${(r.figures as Row[]).map((f) => chip({ ...f, home: r.culture })).join('')}</li>`).join('')}</ol>`;
+    flyTo(figs.length ? figs : []);
+  } else {
+    const rows = (await engine.query(Q.ROLE_MOTIF, { key })).rows;
+    const byHome = new Map<string, Row[]>();
+    for (const r of rows) byHome.set(String(r.home), [...(byHome.get(String(r.home)) ?? []), r]);
+    highlightRoundels(new Set(byHome.keys()));
+    setFocus(rows.map((r) => String(r.key)));
+    if (out) out.innerHTML = `<ol class="tellings">${[...byHome].map(([h, fs]) => `<li><b>${esc(pantheons.get(h)?.name ?? h)}</b> ${fs.slice(0, 6).map(chip).join('')}</li>`).join('')}</ol>`;
+    flyTo(rows.map((r) => String(r.key)));
+  }
+}
+
+function highlightRoundels(keys: Set<string> | null) {
+  for (const el of document.querySelectorAll<HTMLElement>('.roundel')) {
+    el.classList.toggle('lit', !!keys && keys.has(el.dataset.key!));
+  }
+  document.body.classList.toggle('motif-on', !!keys);
+}
+
+function showPath() {
+  $('#panel').innerHTML = `<h2>Family path</h2><p class="lede">Pick two figures. Relate finds the shortest chain of parents, consorts and shared identities between them.</p>
+    <label>From<input id="path-from" type="search" placeholder="Zeus" autocomplete="off"></label><ul class="results" id="path-from-list"></ul>
+    <label>To<input id="path-to" type="search" placeholder="Odin" autocomplete="off"></label><ul class="results" id="path-to-list"></ul>
+    <div id="path-result"></div>`;
+  const picked: { from?: Row; to?: Row } = {};
+  const go = async () => {
+    if (!picked.from || !picked.to) return;
+    const res = (await engine.query(Q.FAMILY_PATH, { from: picked.from.key, to: picked.to.key })).rows[0];
+    const out = $('#path-result');
+    if (!res) {
+      out.innerHTML = `<p class="lede">No chain of family or shared identity joins ${esc(picked.from.name)} and ${esc(picked.to.name)} in this graph. Try two figures from neighboring cultures.</p>`;
+      return;
+    }
+    const figs = res.figures as Row[];
+    const links = res.links as string[];
+    const words: Record<string, string> = { PARENT_OF: 'kin of', SPOUSE_OF: 'consort of', SAME_FIGURE_AS: 'is also' };
+    out.innerHTML = `<ol class="path">${figs.map((f, i) => `<li>${chip(f)}${i < links.length ? `<span class="eq">${words[links[i]] ?? links[i]}</span>` : ''}</li>`).join('')}</ol>`;
+    const keys = figs.map((f) => String(f.key));
+    const edges = keys.slice(1).flatMap((k, i) => graph.edges(keys[i], k).concat(graph.edges(k, keys[i])));
+    setFocus(keys, edges);
+    flyTo(keys);
+  };
+  wireSearch($('#path-from'), $('#path-from-list'), (r) => { picked.from = r; $<HTMLInputElement>('#path-from').value = String(r.name); void go(); });
+  wireSearch($('#path-to'), $('#path-to-list'), (r) => { picked.to = r; $<HTMLInputElement>('#path-to').value = String(r.name); void go(); });
+}
+
+function wireUi() {
+  wireSearch($('#search'), $('#search-list'), (r) => void showFigure(String(r.key)));
+  const views: Record<string, () => unknown> = {
+    atlas: () => { $('#panel').innerHTML = ''; highlightRoundels(null); clearFocus(); },
+    bridges: showBridges, motifs: showMotifs, path: showPath,
+  };
+  document.querySelectorAll<HTMLButtonElement>('.view').forEach((b) => {
+    b.onclick = () => {
+      document.querySelectorAll('.view').forEach((v) => v.setAttribute('aria-pressed', String(v === b)));
+      highlightRoundels(null);
+      setFocus(null);
+      void views[b.dataset.view!]();
+    };
+  });
+  document.querySelectorAll<HTMLButtonElement>('.continent').forEach((b) => {
+    b.style.setProperty('--c', CONTINENT_COLOR[b.dataset.continent!]);
+    b.onclick = () => {
+      const k = b.dataset.continent!;
+      if (state.hidden.has(k)) state.hidden.delete(k); else state.hidden.add(k);
+      b.setAttribute('aria-pressed', String(!state.hidden.has(k)));
+      renderer?.refresh();
+    };
+  });
+  document.addEventListener('click', (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-key].chip, [data-motif]');
+    if (!t) return;
+    if (t.dataset.motif) {
+      const key = t.dataset.motif;
+      const type = t.dataset.type ?? 'role';
+      if (t.classList.contains('motif-btn')) {
+        document.querySelectorAll('.motif-btn').forEach((m) => m.setAttribute('aria-pressed', String(m === t)));
+        void showMotif(key, type);
+      } else {
+        document.querySelectorAll('.view').forEach((v) =>
+          v.setAttribute('aria-pressed', String(v.getAttribute('data-view') === 'motifs')));
+        void showMotifs().then(() => showMotif(key, type));
+      }
+    } else if (t.dataset.key && !t.closest('.bridges')) {
+      void showFigure(t.dataset.key);
+    }
+  });
+  $('#card-close').onclick = () => clearFocus();
+  $('#cypher-toggle').onclick = () => $('#cypher').classList.toggle('open');
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearFocus(); });
+}
+
+function report(message: string) {
+  const el = $('#toast');
+  el.textContent = `Relate could not answer: ${message}`;
+  el.classList.add('show');
+  window.setTimeout(() => el.classList.remove('show'), 8000);
+}
+window.addEventListener('unhandledrejection', (e) => {
+  report(e.reason instanceof Error ? e.reason.message : String(e.reason));
+  console.error(e.reason);
+});
+
+wireUi();
+void boot();

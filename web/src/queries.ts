@@ -1,0 +1,64 @@
+// ABOUTME: Every Cypher statement the explorer runs against Relate in the browser, one per view.
+// ABOUTME: Kept apart from the UI so the Cypher panel can show exactly what drew the screen.
+
+export const ATLAS_FIGURES = `MATCH (f:Figure)
+RETURN f.key AS key, f.name AS name, f.kind AS kind, f.home AS home,
+       f.sitelinks AS fame, f.x AS x, f.y AS y`;
+
+export const ATLAS_PANTHEONS = `MATCH (p:Pantheon)-[:OF_CULTURE]->(c:Culture)-[:IN]->(k:Continent)
+RETURN p.key AS key, p.name AS name, k.key AS continent, k.name AS continentName,
+       c.place AS place, p.x AS x, p.y AS y, p.r AS r, p.art AS art, p.members AS members`;
+
+export const ATLAS_CULTURES_ONLY = `MATCH (c:Culture)-[:IN]->(k:Continent)
+WHERE c.x IS NOT NULL AND NOT EXISTS { (:Pantheon)-[:OF_CULTURE]->(c) }
+RETURN c.key AS key, c.name AS name, k.key AS continent, c.x AS x, c.y AS y, c.r AS r`;
+
+export const ATLAS_LINKS = `MATCH (a:Figure)-[r:PARENT_OF|SPOUSE_OF|SAME_FIGURE_AS]->(b:Figure)
+RETURN a.key AS s, b.key AS e, type(r) AS type, coalesce(r.cross, false) AS cross`;
+
+export const FIGURE_CARD = `MATCH (f:Figure {key: $key})
+RETURN f.key AS key, f.name AS name, f.kind AS kind, f.description AS description, f.home AS home,
+  [(f)-[:MEMBER_OF]->(p:Pantheon) | p.name] AS pantheons,
+  [(p:Figure)-[:PARENT_OF]->(f) | {key: p.key, name: p.name}] AS parents,
+  [(f)-[:PARENT_OF]->(c:Figure) | {key: c.key, name: c.name}] AS children,
+  [(f)-[:SPOUSE_OF]-(s:Figure) | {key: s.key, name: s.name}] AS consorts,
+  [(f)-[:SAME_FIGURE_AS]-(o:Figure) | {key: o.key, name: o.name, home: o.home}] AS elsewhere,
+  [(f)-[:EMBODIES]->(m:Motif) | {key: m.key, name: m.name}] AS motifs,
+  [(f)-[:APPEARS_IN]->(s:Story) | s.name] AS stories`;
+
+export const SEARCH = `MATCH (f:Figure)
+SEARCH f IN (FULLTEXT INDEX figure_text FOR $q LIMIT 12) SCORE AS score
+RETURN f.key AS key, f.name AS name, f.home AS home, f.description AS description
+ORDER BY score DESC, f.sitelinks DESC`;
+
+export const FAMILY_PATH = `MATCH p = SHORTEST 1
+  (a:Figure {key: $from})-[:PARENT_OF|SPOUSE_OF|SAME_FIGURE_AS]-+(b:Figure {key: $to})
+RETURN [n IN nodes(p) | {key: n.key, name: n.name, home: n.home}] AS figures,
+       [r IN relationships(p) | type(r)] AS links`;
+
+export const MOTIFS = `MATCH (m:Motif)
+RETURN m.key AS key, m.name AS name, m.type AS type,
+  COUNT { (:Figure)-[:EMBODIES]->(m) } + COUNT { (:Story)-[:HAS_MOTIF]->(m) } AS weight,
+  COUNT { MATCH (f:Figure)-[:EMBODIES]->(m) RETURN DISTINCT f.home } AS cultures
+ORDER BY weight DESC`;
+
+export const ROLE_MOTIF = `MATCH (f:Figure)-[:EMBODIES]->(:Motif {key: $key})
+RETURN f.key AS key, f.name AS name, f.home AS home, f.sitelinks AS fame
+ORDER BY f.sitelinks DESC`;
+
+export const STORY_MOTIF = `MATCH (s:Story)-[:HAS_MOTIF]->(:Motif {key: $key})
+MATCH (s)-[:TOLD_IN]->(c:Culture)
+RETURN s.key AS story, s.name AS name, c.key AS culture, c.name AS cultureName,
+       [(f:Figure)-[:APPEARS_IN]->(s) | {key: f.key, name: f.name}] AS figures`;
+
+export const BRIDGES = `MATCH (a:Figure)-[r:SAME_FIGURE_AS]->(b:Figure)
+WHERE r.cross
+WITH a, b, a.sitelinks + b.sitelinks AS fame
+ORDER BY fame DESC
+LIMIT 60
+RETURN a.key AS a, a.name AS aName, a.home AS aHome,
+       b.key AS b, b.name AS bName, b.home AS bHome`;
+
+export const COUNTS = `MATCH (f:Figure) WITH count(f) AS figures
+MATCH (p:Pantheon) WITH figures, count(p) AS pantheons
+MATCH ()-[r]->() RETURN figures, pantheons, count(r) AS links`;
