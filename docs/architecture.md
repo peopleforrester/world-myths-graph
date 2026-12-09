@@ -11,7 +11,7 @@ Due with the Devpost entry on Thursday 2026-12-10, 9:00 pm ET.
 Open a web page and the whole of world mythology is on screen as a graph,
 ready to pan, zoom and click. Every pantheon is a cluster of gods, heroes and
 creatures. Bright bridges run between clusters wherever two cultures tell of
-the same figure (Odin and Wodan) or the same story (the great flood). Click a
+the same figure (Zeus and Jupiter) or the same story (the great flood). Click a
 god and see their family; pick two gods and see the path between them; pick
 a motif and watch it light up on a world map.
 
