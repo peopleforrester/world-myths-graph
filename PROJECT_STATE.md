@@ -1,5 +1,5 @@
-Phase: 1.2 Plan
-Approved: pending
+Phase: 1.3 Approve
+Approved: 2026-12-09T16:13:58Z by Michael (sha256:3046c8752278)
 
 <!-- ABOUTME: Where world-myths-graph stands: phase, plan and what comes next. -->
 <!-- ABOUTME: Rewritten on each phase transition; decisions.md holds the history. -->
@@ -10,10 +10,10 @@ Relate hackathon showcase entry, due Thursday 2026-12-10, 9:00 pm ET.
 
 ## Current Plan
 
-The plan is `docs/architecture.md` (issue #2), awaiting Michael's approval
-and his answers to its three open questions.
+The plan is `docs/architecture.md` (issue #2), approved with Michael's
+answers recorded in its Decisions section.
 
-- [ ] Approve the architecture
+- [x] Approve the architecture
 - [ ] Loader to snapshot
 - [ ] Explorer on the snapshot, deployed to GitHub Pages (the minimum entry)
 - [ ] Embeddings and Kindred spirits

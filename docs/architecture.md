@@ -1,9 +1,9 @@
 <!-- ABOUTME: Architecture for World Myths in a Graph: a visual explorer of mythology that runs Relate in the browser. -->
-<!-- ABOUTME: Covers the data pipeline, the shared graph in Aura, the per-pantheon agents and the in-page Relate engine. -->
+<!-- ABOUTME: Covers the data pipeline, the shared graph in a local Neo4j, the per-pantheon agents and the in-page Relate engine. -->
 
 # Architecture: World Myths in a Graph
 
-Status: proposed, 2026-12-09, for issue #2. Awaiting Michael's approval.
+Status: approved by Michael, 2026-12-09, for issue #2.
 Due with the Devpost entry on Thursday 2026-12-10, 9:00 pm ET.
 
 ## The idea
@@ -46,7 +46,7 @@ flowchart LR
     L --> SEED[(seed store<br/>Relate, local)]
   end
   subgraph Shared["Shared plane"]
-    AURA[(Aura<br/>or Neo4j container)]
+    AURA[(Neo4j<br/>local container)]
   end
   subgraph Agents["Agent plane (one task per pantheon)"]
     T1[Norse task<br/>fresh store] 
@@ -64,8 +64,8 @@ flowchart LR
 ```
 
 1. **Build plane.** A Python loader reads Wikidata into a local Relate store
-   and pushes it to Aura.
-2. **Agent plane.** One task per pantheon pulls its slice from Aura into a
+   and pushes it to Neo4j.
+2. **Agent plane.** One task per pantheon pulls its slice from Neo4j into a
    fresh store, finds cross-culture links and motifs locally, and pushes only
    its new links. This is the documented Relate pattern the write-up already
    describes.
@@ -74,7 +74,7 @@ flowchart LR
    view from Cypher run in the page.
 
 The visual plane is the product a judge sees. The other two produce its
-data, and they show Relate's pull and push working with Aura.
+data, and they show Relate's pull and push working with Neo4j.
 
 ## Graph model
 
@@ -96,7 +96,7 @@ Kept from the drafted write-up, with three additions the visuals need
 ```
 
 - **Keys.** Uniqueness constraints on `Figure.qid`, `Pantheon.qid`,
-  `Culture.qid`, `Story.qid` and `Motif.key`, created on Aura before the
+  `Culture.qid`, `Story.qid` and `Motif.key`, created on Neo4j before the
   first push, because push creates none.
 - **`SAME_FIGURE_AS.source`** separates links Wikidata states from links an
   agent proposed, so the UI can draw them differently and nobody mistakes a
@@ -125,7 +125,7 @@ Kept from the drafted write-up, with three additions the visuals need
 3. Map rows to nodes and relationships with pure functions (the unit tests
    cover these), and write them into a local seed store with `UNWIND`
    batches.
-4. Create the constraints on Aura, then `relate push` the seed store.
+4. Create the constraints on Neo4j, then `relate push` the seed store.
 
 Short descriptions are Wikidata's own CC0 text. Nothing else is copied: no
 Wikipedia prose, no images.
@@ -158,7 +158,7 @@ without a model of their own.
 ## Visual plane: the explorer
 
 A static site in `web/`, built with Vite and TypeScript, served from GitHub
-Pages. Library versions are pinned at build time from the registries, not
+Pages, for Chrome. Library versions are pinned at build time from the registries, not
 from this document.
 
 ### Engine in a worker
@@ -199,9 +199,7 @@ query as it shows the result.
   finished layout with no settling animation.
 - **Map:** d3-geo with Natural Earth 1:110m country outlines, which are in
   the public domain. No map tiles, so no tile service, key or license terms.
-- **Look:** dark night-sky ground, one color per culture family, gold for
-  cross-culture bridges. Colors are checked for contrast and color-blind
-  safety before release.
+- **Look:** as the art direction above sets out.
 
 ## Repository layout
 
@@ -242,22 +240,84 @@ so that each step leaves a submittable entry.
    Family path, Search. Deploy to Pages. *This is the minimum entry.*
 3. **Embeddings**, then Kindred spirits and the agent-proposed links.
 4. **Motif map.**
-5. **Aura round trip**: seed push, per-pantheon pull and push, snapshot
-   exported from Aura. The integration test runs against a Neo4j container
+5. **Neo4j round trip**: seed push, per-pantheon pull and push, snapshot
+   exported from Neo4j. The integration test runs against a Neo4j container
    either way.
 6. Write-up blanks filled, demo recording, submission.
 
 If time runs short, cut from the bottom of 3 to 5, never step 2.
 
-## Open questions for Michael
+## Decisions, 2026-12-09
 
-1. **The write-up changes.** The draft pitches a terminal run of agents
-   with a terminal recording as the video. This design makes the explorer
-   the demo and the agents its data pipeline. The elevator pitch and "What
-   it does" need rewording to match. Agree?
-2. **Aura.** Is there an AuraDB instance to use, or should the round trip
-   run only against a local Neo4j container? The push docs have never been
-   verified against a live remote, so the first run against Aura is itself
-   a test of the docs.
-3. **Browser support.** Relate's browser build is verified in Chrome only.
-   The page will say "Best in Chrome" and still try elsewhere. Acceptable?
+Michael's answers to the three open questions, plus a fourth direction:
+
+1. **The write-up changes.** The explorer is the demo; the elevator pitch
+   and "What it does" in the talks-knowledge write-up are reworded to match,
+   by issue on talks-knowledge.
+2. **Local only.** The shared graph is a Neo4j container on 127.0.0.1, not
+   Aura. Everything this document says about Aura applies to that container:
+   the loader pushes to it, the agents pull from and push to it.
+3. **Chrome only.** The page targets Chrome, the one browser Relate's
+   WebAssembly build is verified in, and says so.
+4. **As beautiful and artistic as possible.** The art direction below
+   governs every view.
+
+## Art direction: a celestial atlas
+
+Early star atlases already drew myths as graphs. Bayer's *Uranometria*
+(1603) and Hevelius's *Firmamentum* (1690) engraved Perseus, Andromeda and
+the rest over the stars that make them. The explorer takes that literally:
+each pantheon is an engraved constellation, each figure a star, and the
+bridges between cultures are drawn like the great circles of a chart.
+
+**Palette.** Historical pigments on a ground of deep Prussian blue, the
+color of a hand-colored chart rather than a black night.
+
+| Name | Hex | Role |
+|---|---|---|
+| Prussian ground | `#13294B` | page and canvas ground |
+| Engraver's line | `#C9D3E3` | graticule, outlines, quiet text |
+| Lead white | `#F2ECDD` | stars, headings, body text |
+| Orpiment | `#E6B54A` | cross-culture bridges, the one bright accent |
+| Vermilion, verdigris, azurite, rose madder, umber | `#D9573F`, `#4FA38A`, `#8DB4E2`, `#C8789C`, `#A57B55` | culture families, one each, never decoration |
+
+**Type.** IM Fell Double Pica, Igino Marini's digitization of the Fell
+types cut in the 1670s and 1680s, the same era as the atlases, for titles,
+pantheon names and figure names. Alegreya Sans for controls and running
+text, a humanist sans with calligraphic roots that sits beside the Fell
+without imitating it. Both self-hosted from Fontsource (SIL Open Font
+License), so the page makes no font request to a third party.
+
+**Layout.** The chart fills the window. Controls sit in one narrow
+cartouche on the left; a figure's card unfolds from the right like a
+plate's legend. Text is left aligned; nothing is centered except the title
+cartouche.
+
+```
++--------------------------------------------------------------+
+| [cartouche: title,    ]                                       |
+| [ search, views       ]      engraved graticule rings         |
+|                              * *  Norse          [legend card]|
+|                           *  *   *   . . orpiment bridge . .  |
+|                          Greek  * *        * * Germanic       |
+| [Cypher, the query    ]                                       |
+| [ behind the view     ]                                       |
++--------------------------------------------------------------+
+```
+
+**Principles.**
+
+- The chart is the one bold thing. Everything around it is quiet: thin
+  engraved rules, no cards, no shadows, no gradients.
+- Color encodes culture and bridges only. Orpiment means "the same figure
+  or story in another culture" everywhere it appears.
+- One orchestrated moment: on first load the constellations ignite
+  pantheon by pantheon, then the orpiment bridges draw. After that, motion
+  only answers a click. `prefers-reduced-motion` skips the ignition.
+- Figure names are set in the Fell, at the size an engraver would letter a
+  star name, and appear as the camera comes close.
+- The motif map is a mappa in the same hand: Natural Earth coastlines in
+  engraver's line on the Prussian ground, an Equal Earth projection, the
+  cultures that tell the motif marked in their culture's pigment.
+- Keyboard focus is visible, contrast meets WCAG AA for all text, and the
+  culture pigments are checked for color-blind separation.
