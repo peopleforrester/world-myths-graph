@@ -14,7 +14,7 @@ The plan is `docs/architecture.md` (issue #2), approved with Michael's
 answers recorded in its Decisions section.
 
 - [x] Approve the architecture
-- [ ] Loader to snapshot (pipeline written and tested; full Wikidata run in progress, rate limited)
+- [x] Loader to snapshot: 5,406 nodes and 9,217 relationships from Wikidata (5,314 figures, 33 pantheons)
 - [x] Explorer built: splash, atlas of painted roundels, figure card, bridges, motifs, family path, Cypher panel; e2e green in Chrome on the fixture graph
 - [x] Roundel art for all 33 pantheons plus the splash (art/generate.py)
 - [ ] Snapshot from the full graph, screenshots for the gallery, deploy to GitHub Pages (the minimum entry)

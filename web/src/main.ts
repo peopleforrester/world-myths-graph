@@ -38,6 +38,7 @@ let renderer: Sigma | null = null;
 const state = {
   focus: null as Set<string> | null,
   focusEdges: null as Set<string> | null,
+  focusLabels: null as Set<string> | null,
   hidden: new Set<string>(),
   bridgesShown: reduced,
 };
@@ -113,7 +114,7 @@ async function buildAtlas() {
     const bridge = r.type === 'SAME_FIGURE_AS' && r.cross === true;
     graph.addDirectedEdgeWithKey(`${r.type}:${s}:${e}`, s, e, {
       path: bridge ? 'curved' : 'straight', rel: r.type, bridge,
-      size: bridge ? 2.4 : 0.6, color: bridge ? GOLD : 'rgba(255,243,224,0.16)',
+      size: bridge ? 1.1 : 0.6, color: bridge ? 'rgba(255,201,74,0.45)' : 'rgba(255,243,224,0.16)',
     });
   }
   renderer = new Sigma(graph, $('#atlas'), {
@@ -137,7 +138,9 @@ async function buildAtlas() {
       if (state.focus && !state.focus.has(key)) {
         return { ...data, color: 'rgba(255,243,224,0.10)', label: null, zIndex: 0 };
       }
-      if (state.focus) return { ...data, labelVisibility: 'visible', zIndex: 2 };
+      if (state.focus) {
+        return { ...data, labelVisibility: state.focusLabels?.has(key) ? 'visible' : 'auto', zIndex: 2 };
+      }
       return data;
     },
     edgeReducer: (key, data, attrs) => {
@@ -191,8 +194,9 @@ function placeRoundels() {
   }
 }
 
-function setFocus(nodes: string[] | null, edges: string[] | null = null) {
+function setFocus(nodes: string[] | null, edges: string[] | null = null, labels: string[] | null = nodes) {
   state.focus = nodes ? new Set(nodes) : null;
+  state.focusLabels = labels ? new Set(labels) : null;
   state.focusEdges = edges ? new Set(edges) : null;
   document.body.classList.toggle('focused', !!nodes);
   renderer?.refresh();
@@ -254,7 +258,8 @@ async function showFigure(key: string) {
     <p class="card-source"><a href="https://www.wikidata.org/wiki/${esc(f.key)}" target="_blank" rel="noopener">${esc(f.key)} on Wikidata</a></p>`;
   $('#card').classList.add('open');
   const near = [key, ...graph.neighbors(key)];
-  setFocus(near, graph.edges(key));
+  const named = [key, ...[elsewhere, f.parents as Row[], f.consorts as Row[]].flat().map((r) => String(r.key))];
+  setFocus(near, graph.edges(key), named);
   flyTo(near);
 }
 
@@ -262,7 +267,7 @@ async function showFigure(key: string) {
 async function search(q: string): Promise<Row[]> {
   const words = q.trim().split(/\s+/).filter(Boolean).map((w) => `${w.replace(/[^\p{L}\p{N}]/gu, '')}*`);
   if (!words.length || words.every((w) => w === '*')) return [];
-  return (await engine.query(Q.SEARCH, { q: words.join(' ') })).rows;
+  return (await engine.query(Q.SEARCH, { q: words.join(' '), prefix: q.trim().toLowerCase() })).rows;
 }
 
 function wireSearch(input: HTMLInputElement, list: HTMLElement, pick: (row: Row) => void) {

@@ -21,7 +21,7 @@ console.log(JSON.stringify({
 """
 PARAMS = {
     "FIGURE_CARD": {"key": "Q34201"},
-    "SEARCH": {"q": "zeu*"},
+    "SEARCH": {"q": "zeu*", "prefix": "zeu"},
     "FAMILY_PATH": {"from": "Q122248", "to": "Q41484"},
     "ROLE_MOTIF": {"key": "sun"},
     "STORY_MOTIF": {"key": "flood"},

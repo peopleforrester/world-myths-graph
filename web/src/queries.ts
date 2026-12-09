@@ -27,9 +27,9 @@ RETURN f.key AS key, f.name AS name, f.kind AS kind, f.description AS descriptio
   [(f)-[:APPEARS_IN]->(s:Story) | s.name] AS stories`;
 
 export const SEARCH = `MATCH (f:Figure)
-SEARCH f IN (FULLTEXT INDEX figure_text FOR $q LIMIT 12) SCORE AS score
-RETURN f.key AS key, f.name AS name, f.home AS home, f.description AS description
-ORDER BY score DESC, f.sitelinks DESC`;
+SEARCH f IN (FULLTEXT INDEX figure_text FOR $q LIMIT 400) SCORE AS score
+WITH f ORDER BY toLower(f.name) STARTS WITH $prefix DESC, f.sitelinks DESC LIMIT 12
+RETURN f.key AS key, f.name AS name, f.home AS home, f.description AS description`;
 
 export const FAMILY_PATH = `MATCH p = SHORTEST 1
   (a:Figure {key: $from})-[:PARENT_OF|SPOUSE_OF|SAME_FIGURE_AS]-+(b:Figure {key: $to})

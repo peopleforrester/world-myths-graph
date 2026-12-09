@@ -40,8 +40,8 @@ pantheons:
   - {key: aztec, name: Aztec, continent: north_america, region: Q2608489, place: Aztec Empire, classes: [Q32066628]}
   - {key: maya, name: Maya, continent: north_america, region: Q774, place: Guatemala, classes: [Q42594143]}
   - {key: lakota, name: Lakota, continent: north_america, region: Q1211, place: South Dakota, terms: "Lakota|Sioux"}
-  - {key: navajo, name: Navajo, continent: north_america, region: Q1588, place: Arizona, terms: "Navajo|Diné"}
-  - {key: inuit, name: Inuit, continent: north_america, region: Q2575, place: Nunavut, terms: "Inuit"}
+  - {key: navajo, name: Navajo, continent: north_america, region: Q816, place: Arizona, terms: "Navajo|Diné"}
+  - {key: inuit, name: Inuit, continent: north_america, region: Q2023, place: Nunavut, terms: "Inuit"}
   - {key: inca, name: Inca, continent: south_america, region: Q28573, place: Inca Empire, classes: [Q50549261], terms: "Inca"}
   - {key: guarani, name: Guaraní, continent: south_america, region: Q733, place: Paraguay, terms: "Guaraní|Guarani"}
   - {key: mapuche, name: Mapuche, continent: south_america, region: Q298, place: Chile, terms: "Mapuche"}

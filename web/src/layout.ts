@@ -17,12 +17,12 @@ export interface Circle {
 }
 
 /** Map width in graph units; heights follow the projection. */
-export const MAP_WIDTH = 4000;
+export const MAP_WIDTH = 7000;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 /** Radius of a pantheon's roundel from its member count. */
 export function roundelRadius(members: number): number {
-  return 60 + 9 * Math.sqrt(members);
+  return 45 + 7 * Math.sqrt(members);
 }
 
 /** Project each place with Equal Earth; y grows upward, as the graph renderer expects. */
