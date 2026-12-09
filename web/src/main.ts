@@ -323,7 +323,9 @@ async function showMotif(key: string, type: string) {
     const byHome = new Map<string, Row[]>();
     for (const r of rows) byHome.set(String(r.home), [...(byHome.get(String(r.home)) ?? []), r]);
     highlightRoundels(new Set(byHome.keys()));
-    setFocus(rows.map((r) => String(r.key)));
+    // Name one figure per culture, the best known, so a crowded continent stays legible.
+    const leaders = [...byHome.values()].map((list) => String(list.reduce((a, b) => (Number(b.fame) > Number(a.fame) ? b : a)).key));
+    setFocus(rows.map((r) => String(r.key)), null, leaders);
     if (out) out.innerHTML = `<ol class="tellings">${[...byHome].map(([h, fs]) => `<li><b>${esc(pantheons.get(h)?.name ?? h)}</b> ${fs.slice(0, 6).map(chip).join('')}</li>`).join('')}</ol>`;
     flyTo(rows.map((r) => String(r.key)));
   }
