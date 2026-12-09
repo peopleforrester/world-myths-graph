@@ -1,0 +1,42 @@
+# ABOUTME: CI for the loader (shared uv workflow) and the explorer (types, unit tests, Cypher on Relate, Chrome e2e).
+# ABOUTME: The page-Cypher test needs Node 26 to run the TypeScript modules, so it runs in the web job.
+name: ci
+on:
+  push:
+    branches: [staging, main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  python:
+    uses: peopleforrester/fleet-scripts/.github/workflows/python-uv.yml@v1
+    with:
+      pytest-args: -q --deselect tests/test_page_cypher.py
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TMPDIR: ${{ github.workspace }}/tmp
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: mkdir -p "$TMPDIR"
+        working-directory: .
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - name: every page statement on Relate
+        run: uv run pytest -q tests/test_page_cypher.py
+        working-directory: .
+      - name: snapshot from the test fixture
+        run: GRAPH=../tests/fixtures/graph.json node scripts/build-snapshot.ts
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
