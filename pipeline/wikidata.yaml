@@ -27,7 +27,7 @@ pantheons:
   - {key: yoruba, name: Yoruba, continent: africa, region: Q1033, place: Nigeria, classes: [Q290460], terms: "Yoruba"}
   - {key: akan, name: Akan, continent: africa, region: Q117, place: Ghana, terms: "Akan|Ashanti"}
   - {key: zulu, name: Zulu, continent: africa, region: Q258, place: South Africa, terms: "Zulu"}
-  - {key: vodun, name: Fon and Vodun, continent: africa, region: Q962, place: Benin, terms: "Vodun|Fon "}
+  - {key: vodun, name: Fon and Vodun, continent: africa, region: Q962, place: Benin, terms: "Vodun|Fon |Dahomey"}
   - {key: mesopotamian, name: Mesopotamian, continent: asia, region: Q11767, place: Mesopotamia, classes: [Q61961377]}
   - {key: canaanite, name: Canaanite, continent: asia, region: Q801, place: Israel, terms: "Canaanite|Ugaritic|Phoenician"}
   - {key: hittite, name: Hittite, continent: asia, region: Q43, place: Turkey, terms: "Hittite|Hurrian"}

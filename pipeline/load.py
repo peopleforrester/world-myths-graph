@@ -170,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     config = yaml.safe_load(CONFIG.read_text())
-    wd = Wikidata(args.cache)
+    wd = Wikidata(args.cache, min_interval=2.5)
     rows = collect(wd, config)
     graph = model.build_graph(config=config, kinds=config["kinds"], **rows)
     n, r = len(graph["nodes"]), len(graph["rels"])
