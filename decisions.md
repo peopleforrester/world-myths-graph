@@ -54,3 +54,17 @@ an outage on 2026-12-09; the MediaWiki search API with `haswbstatement` returns
 the same members (checked: Greek 328 direct, Norse 508 by P1080).
 **Status:** Revisit when WDQS is out of its outage mode.
 **Do not suggest:** per-class SPARQL queries with retries.
+
+## 2026-12-28 · 1.3 · The architecture Doc is replaced whole from the repo copy (#3)
+
+The Google Doc in `docs/drive-links.md` was made from `docs/architecture.md`
+at `3cf8303` on 2026-12-09. The repo copy has since gained the approval
+answers, the painted-pantheons art direction, the "As built, 2026-12-10"
+section, and lost a duplicated half (`afb59fc`). The Doc's body is replaced
+from the file at `afb59fc`, which is also `staging`'s copy, with
+`gog docs write --replace --markdown --check-orphans`, the command
+talks-knowledge used for its AI Council Doc (talks-knowledge#313). It refuses the write
+when an open comment would lose its quoted text. Any edit made in the
+Doc since 2026-12-09 stays in the Doc's version history. This host has no
+`gog` login, so the write goes to a higher tier on netcup, and a later run reads
+the Doc back before `docs/drive-links.md` records the match.
