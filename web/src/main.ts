@@ -50,12 +50,24 @@ const state = {
 };
 
 // ---------- Cypher panel ----------
-engine.onQuery((statement, params, env) => {
-  $('#cypher-text').textContent = statement;
+// A view's Cypher: the statements behind what is on screen, their parameters and Relate's answers to them.
+interface Shown { statements: string[]; params?: Record<string, unknown>; runs: Envelope[] }
+
+function showCypher({ statements, params, runs }: Shown) {
+  const rows = runs.reduce((n, r) => n + r.rows.length, 0);
+  const ms = runs.reduce((n, r) => n + r.ms, 0);
+  $('#cypher-text').textContent = statements.join('\n\n');
   $('#cypher-params').textContent = params ? JSON.stringify(params) : '';
-  $('#cypher-meta').textContent =
-    `${env.rows.length} rows in ${env.ms.toFixed(1)} ms, in this browser tab`;
-});
+  $('#cypher-meta').textContent = runs.length
+    ? `${rows} rows in ${ms.toFixed(1)} ms, in this browser tab`
+    : 'Not run yet';
+}
+
+// The atlas statements in the order they run; the Atlas view shows all four.
+const ATLAS_STATEMENTS = [Q.ATLAS_PANTHEONS, Q.ATLAS_CULTURES_ONLY, Q.ATLAS_FIGURES, Q.ATLAS_PAIRS];
+let atlasShown: Shown = { statements: ATLAS_STATEMENTS, runs: [] };
+// What the current mode or its last sidebar pick shows beneath the figure card.
+let base: Shown = atlasShown;
 
 // ---------- Splash and load ----------
 async function boot() {
@@ -72,7 +84,8 @@ async function boot() {
     stage.textContent = opened.cached
       ? `${c.figures} figures from ${c.pantheons} pantheons, already in this browser`
       : `${c.figures} figures from ${c.pantheons} pantheons, loaded into Relate`;
-    await buildAtlas();
+    atlasShown = base = await buildAtlas();
+    showCypher(base);
     const enter = $<HTMLButtonElement>('#enter');
     enter.disabled = false;
     enter.focus();
@@ -93,18 +106,21 @@ function openAtlas() {
 }
 
 // ---------- Atlas ----------
-async function buildAtlas() {
-  for (const p of (await engine.query(Q.ATLAS_PANTHEONS)).rows as unknown as Pantheon[]) {
+async function buildAtlas(): Promise<Shown> {
+  const runs: Envelope[] = [];
+  for (const s of ATLAS_STATEMENTS) runs.push(await engine.query(s));
+  const [pantheonRun, cultureRun, figureRun, pairRun] = runs;
+  for (const p of pantheonRun.rows as unknown as Pantheon[]) {
     pantheons.set(p.key, p);
     continentOf.set(p.key, p.continent);
   }
-  for (const c of (await engine.query(Q.ATLAS_CULTURES_ONLY)).rows) {
+  for (const c of cultureRun.rows) {
     continentOf.set(String(c.key), String(c.continent));
     pantheons.set(String(c.key), { key: String(c.key), name: String(c.name), continent: String(c.continent),
       continentName: '', place: '', x: Number(c.x), y: Number(c.y), r: Number(c.r), art: '', members: 0 });
   }
   // Figures wait in the graph unseen; the atlas draws them only for a selection.
-  for (const f of (await engine.query(Q.ATLAS_FIGURES)).rows) {
+  for (const f of figureRun.rows) {
     const home = String(f.home);
     graph.addNode(String(f.key), {
       x: Number(f.x), y: Number(f.y), label: String(f.name), home, kind: f.kind,
@@ -115,7 +131,7 @@ async function buildAtlas() {
     const c = { key: p.key, x: p.x, y: p.y, r: p.r };
     return { ...c, text: p.name, label: labelBox(c, p.name) };
   });
-  const pairs: Pair[] = (await engine.query(Q.ATLAS_PAIRS)).rows.map((r) => ({
+  const pairs: Pair[] = pairRun.rows.map((r) => ({
     s: String(r.s), e: String(r.e), shared: Number(r.shared),
   }));
   const widths = pairWidths(pairs, roundels);
@@ -147,13 +163,14 @@ async function buildAtlas() {
   });
   renderer.setCustomBBox(atlasBounds(roundels));
   buildRoundels(pairs, widths);
-  renderer.on('clickNode', ({ node }) => showFigure(node));
+  renderer.on('clickNode', ({ node }) => void switchView({ card: node }));
   renderer.on('clickStage', () => clearFocus());
   renderer.on('enterNode', () => ($('#atlas').style.cursor = 'pointer'));
   renderer.on('leaveNode', () => ($('#atlas').style.cursor = ''));
   renderer.on('afterProcess', countDrawn);
   renderer.on('afterRender', placeRoundels);
   renderer.refresh();
+  return { statements: ATLAS_STATEMENTS, runs };
 }
 
 /** Record on the canvas how many figures it draws, so a reader of the page can check the atlas holds none. */
@@ -235,6 +252,7 @@ function setFocus(nodes: string[] | null, links: Link[] = [], labels: string[] |
 function clearFocus() {
   setFocus(null);
   $('#card').classList.remove('open');
+  showCypher(base);
 }
 
 function flyTo(keys: string[]) {
@@ -275,9 +293,10 @@ const notes = (rows: Row[]) => rows.map((r) => {
 const tag = (f: Row) =>
   `<span class="chip" style="--c:${CONTINENT_COLOR[continentOf.get(String(f.home ?? '')) ?? ''] ?? GOLD}">${esc(f.name)}</span>`;
 
-async function showFigure(key: string) {
-  const f = (await engine.query(Q.FIGURE_CARD, { key })).rows[0];
-  if (!f) return;
+async function showFigure(key: string): Promise<Shown | null> {
+  const run = await engine.query(Q.FIGURE_CARD, { key });
+  const f = run.rows[0];
+  if (!f) return null;
   const home = pantheons.get(String(f.home));
   const fam = (title: string, rows: Row[]) => {
     const note = notes(rows);
@@ -307,6 +326,7 @@ async function showFigure(key: string) {
   const named = [key, ...[elsewhere, f.parents as Row[], f.consorts as Row[]].flat().map((r) => String(r.key))];
   setFocus(near, links, named);
   flyTo(near);
+  return { statements: [Q.FIGURE_CARD], params: { key }, runs: [run] };
 }
 
 // ---------- Search ----------
@@ -331,41 +351,86 @@ function wireSearch(input: HTMLInputElement, list: HTMLElement, pick: (row: Row)
 }
 
 // ---------- Views ----------
-async function showBridges() {
-  const rows = (await engine.query(Q.BRIDGES)).rows;
+type Mode = 'atlas' | 'bridges' | 'motifs' | 'path';
+type Change =
+  | { mode: Mode } // a mode button
+  | { pick: () => Promise<Shown | null> | Shown | null } // a sidebar pick: a bridge, a motif, a family path
+  | { card: string }; // a search pick, a canvas click or a chip: open that figure's card
+
+// Each mode draws its sidebar and returns the Cypher behind it.
+const modes: Record<Mode, () => Promise<Shown> | Shown> = {
+  atlas: () => { $('#panel').innerHTML = ''; return atlasShown; },
+  bridges: showBridges, motifs: showMotifs, path: showPath,
+};
+
+// The one view-switch path. Every mode button, sidebar pick, search pick and card open goes
+// through here, so the canvas, the card and the Cypher panel always describe the same view.
+async function switchView(change: Change) {
+  if ('card' in change) {
+    const shown = await showFigure(change.card);
+    if (shown) showCypher(shown);
+    return;
+  }
+  $('#card').classList.remove('open');
+  if ('mode' in change) {
+    document.querySelectorAll('.view').forEach((v) =>
+      v.setAttribute('aria-pressed', String(v.getAttribute('data-view') === change.mode)));
+    highlightRoundels(null);
+    setFocus(null);
+    base = await modes[change.mode]();
+  } else {
+    const shown = await change.pick();
+    if (!shown) return;
+    base = shown;
+  }
+  showCypher(base);
+}
+
+async function showBridges(): Promise<Shown> {
+  const run = await engine.query(Q.BRIDGES);
+  const rows = run.rows;
   $('#panel').innerHTML = `<h2>Bridges</h2><p class="lede">Wikidata records these figures as the same being, told by two cultures. ${rows.length} of them, the best known first.</p>
     <ol class="bridges">${rows.map((r, i) => `<li><button class="bridge" data-i="${i}" aria-label="Show ${esc(r.aName)} and ${esc(r.bName)} on the atlas">${tag({ name: r.aName, home: r.aHome })}<span class="eq">is</span>${tag({ name: r.bName, home: r.bHome })}</button></li>`).join('')}</ol>`;
   $('#panel').querySelectorAll<HTMLButtonElement>('.bridges > li > button').forEach((b) => {
     b.onclick = (e) => {
       e.stopPropagation();
-      const r = rows[Number(b.dataset.i)];
-      const a = String(r.a);
-      const z = String(r.b);
-      setFocus([a, z], [[a, z, 'SAME_FIGURE_AS']]);
-      flyTo([a, z]);
+      void switchView({ pick: () => {
+        const r = rows[Number(b.dataset.i)];
+        const a = String(r.a);
+        const z = String(r.b);
+        setFocus([a, z], [[a, z, 'SAME_FIGURE_AS']]);
+        flyTo([a, z]);
+        return { statements: [Q.BRIDGES], runs: [run] };
+      } });
     };
   });
+  return { statements: [Q.BRIDGES], runs: [run] };
 }
 
-async function showMotifs() {
-  const rows = (await engine.query(Q.MOTIFS)).rows;
+async function showMotifs(): Promise<Shown> {
+  const run = await engine.query(Q.MOTIFS);
+  const rows = run.rows;
   $('#panel').innerHTML = `<h2>Motifs</h2><p class="lede">Roles and stories that recur across the world. Pick one to see who carries it in every culture.</p>
     <div class="motifs">${rows.map((m) => `<button class="motif-btn" data-motif="${esc(m.key)}" data-type="${esc(m.type)}"><b>${esc(m.name)}</b><span>${esc(m.weight)} ${m.type === 'story' ? 'tellings' : 'figures'}</span></button>`).join('')}</div>
     <div id="motif-result"></div>`;
+  return { statements: [Q.MOTIFS], runs: [run] };
 }
 
-async function showMotif(key: string, type: string) {
+async function showMotif(key: string, type: string): Promise<Shown> {
   const out = document.querySelector<HTMLElement>('#motif-result');
   if (type === 'story') {
-    const rows = (await engine.query(Q.STORY_MOTIF, { key })).rows;
+    const run = await engine.query(Q.STORY_MOTIF, { key });
+    const rows = run.rows;
     const figs = rows.flatMap((r) => (r.figures as Row[]).map((f) => String(f.key)));
     const cultures = new Set(rows.map((r) => String(r.culture)));
     highlightRoundels(cultures);
     setFocus(figs);
     if (out) out.innerHTML = `<ol class="tellings">${rows.map((r) => `<li><b>${esc(r.cultureName)}</b> ${esc(r.name)} ${(r.figures as Row[]).map((f) => chip({ ...f, home: r.culture })).join('')}</li>`).join('')}</ol>`;
     flyTo(figs.length ? figs : []);
+    return { statements: [Q.STORY_MOTIF], params: { key }, runs: [run] };
   } else {
-    const rows = (await engine.query(Q.ROLE_MOTIF, { key })).rows;
+    const run = await engine.query(Q.ROLE_MOTIF, { key });
+    const rows = run.rows;
     const byHome = new Map<string, Row[]>();
     for (const r of rows) byHome.set(String(r.home), [...(byHome.get(String(r.home)) ?? []), r]);
     highlightRoundels(new Set(byHome.keys()));
@@ -374,6 +439,7 @@ async function showMotif(key: string, type: string) {
     setFocus(rows.map((r) => String(r.key)), [], leaders);
     if (out) out.innerHTML = `<ol class="tellings">${[...byHome].map(([h, fs]) => `<li><b>${esc(pantheons.get(h)?.name ?? h)}</b> ${fs.slice(0, 6).map(chip).join('')}</li>`).join('')}</ol>`;
     flyTo(rows.map((r) => String(r.key)));
+    return { statements: [Q.ROLE_MOTIF], params: { key }, runs: [run] };
   }
 }
 
@@ -384,19 +450,23 @@ function highlightRoundels(keys: Set<string> | null) {
   document.body.classList.toggle('motif-on', !!keys);
 }
 
-function showPath() {
+function showPath(): Shown {
   $('#panel').innerHTML = `<h2>Family path</h2><p class="lede">Pick two figures. Relate finds the shortest chain of parents, consorts and shared identities between them.</p>
     <label>From<input id="path-from" type="search" placeholder="Zeus" autocomplete="off"></label><ul class="results" id="path-from-list"></ul>
     <label>To<input id="path-to" type="search" placeholder="Odin" autocomplete="off"></label><ul class="results" id="path-to-list"></ul>
     <div id="path-result"></div>`;
   const picked: { from?: Row; to?: Row } = {};
-  const go = async () => {
-    if (!picked.from || !picked.to) return;
-    const res = (await engine.query(Q.FAMILY_PATH, { from: picked.from.key, to: picked.to.key })).rows[0];
+  const go = async (): Promise<Shown | null> => {
+    if (!picked.from || !picked.to) return null;
+    const params = { from: picked.from.key, to: picked.to.key };
+    const run = await engine.query(Q.FAMILY_PATH, params);
+    const shown = { statements: [Q.FAMILY_PATH], params, runs: [run] };
+    const res = run.rows[0];
     const out = $('#path-result');
     if (!res) {
       out.innerHTML = `<p class="lede">No chain of family or shared identity joins ${esc(picked.from.name)} and ${esc(picked.to.name)} in this graph. Try two figures from neighboring cultures.</p>`;
-      return;
+      setFocus(null);
+      return shown;
     }
     const figs = res.figures as Row[];
     const links = res.links as string[];
@@ -405,24 +475,17 @@ function showPath() {
     const keys = figs.map((f) => String(f.key));
     setFocus(keys, keys.slice(1).map((k, i): Link => [keys[i], k, links[i]]));
     flyTo(keys);
+    return shown;
   };
-  wireSearch($('#path-from'), $('#path-from-list'), (r) => { picked.from = r; $<HTMLInputElement>('#path-from').value = String(r.name); void go(); });
-  wireSearch($('#path-to'), $('#path-to-list'), (r) => { picked.to = r; $<HTMLInputElement>('#path-to').value = String(r.name); void go(); });
+  wireSearch($('#path-from'), $('#path-from-list'), (r) => { picked.from = r; $<HTMLInputElement>('#path-from').value = String(r.name); void switchView({ pick: go }); });
+  wireSearch($('#path-to'), $('#path-to-list'), (r) => { picked.to = r; $<HTMLInputElement>('#path-to').value = String(r.name); void switchView({ pick: go }); });
+  return { statements: [Q.FAMILY_PATH], runs: [] };
 }
 
 function wireUi() {
-  wireSearch($('#search'), $('#search-list'), (r) => void showFigure(String(r.key)));
-  const views: Record<string, () => unknown> = {
-    atlas: () => { $('#panel').innerHTML = ''; highlightRoundels(null); clearFocus(); },
-    bridges: showBridges, motifs: showMotifs, path: showPath,
-  };
+  wireSearch($('#search'), $('#search-list'), (r) => void switchView({ card: String(r.key) }));
   document.querySelectorAll<HTMLButtonElement>('.view').forEach((b) => {
-    b.onclick = () => {
-      document.querySelectorAll('.view').forEach((v) => v.setAttribute('aria-pressed', String(v === b)));
-      highlightRoundels(null);
-      setFocus(null);
-      void views[b.dataset.view!]();
-    };
+    b.onclick = () => void switchView({ mode: b.dataset.view as Mode });
   });
   document.querySelectorAll<HTMLButtonElement>('.continent').forEach((b) => {
     b.style.setProperty('--c', CONTINENT_COLOR[b.dataset.continent!]);
@@ -441,14 +504,12 @@ function wireUi() {
       const type = t.dataset.type ?? 'role';
       if (t.classList.contains('motif-btn')) {
         document.querySelectorAll('.motif-btn').forEach((m) => m.setAttribute('aria-pressed', String(m === t)));
-        void showMotif(key, type);
+        void switchView({ pick: () => showMotif(key, type) });
       } else {
-        document.querySelectorAll('.view').forEach((v) =>
-          v.setAttribute('aria-pressed', String(v.getAttribute('data-view') === 'motifs')));
-        void showMotifs().then(() => showMotif(key, type));
+        void switchView({ mode: 'motifs' }).then(() => switchView({ pick: () => showMotif(key, type) }));
       }
     } else if (t.dataset.key && !t.closest('.bridges')) {
-      void showFigure(t.dataset.key);
+      void switchView({ card: t.dataset.key });
     }
   });
   $('#card-close').onclick = () => clearFocus();

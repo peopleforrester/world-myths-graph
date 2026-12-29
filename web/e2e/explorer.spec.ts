@@ -3,6 +3,8 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
+import * as Q from '../src/queries.ts';
+
 const snapshot = JSON.parse(readFileSync('public/data/myths-snapshot.json', 'utf8'));
 const pantheonCount = snapshot.nodes.Pantheon.length;
 const figureCount = snapshot.nodes.Figure.length;
@@ -63,6 +65,45 @@ test('two children with one name get distinct chips that each open their own car
     await page.locator('#card .chips[data-rel="parents"] .chip[data-key="Q34201"]').click();
     await expect(page.locator('#card h2')).toHaveText('Zeus');
   }
+});
+
+test('every mode switch closes the card and shows its own Cypher', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('./');
+  await page.locator('#enter').click();
+  await expect(page.locator('#splash')).toBeHidden();
+  const cypher = () => page.locator('#cypher-text').textContent();
+  const atlas = [Q.ATLAS_PANTHEONS, Q.ATLAS_CULTURES_ONLY, Q.ATLAS_FIGURES, Q.ATLAS_PAIRS].join('\n\n');
+  await expect.poll(cypher).toBe(atlas);
+
+  const modes: [string, string][] = [
+    ['bridges', Q.BRIDGES], ['motifs', Q.MOTIFS], ['path', Q.FAMILY_PATH], ['atlas', atlas],
+  ];
+  for (const [mode, statement] of modes) {
+    await page.locator('#search').fill('Zeus');
+    await page.locator('#search-list button').first().click();
+    await expect(page.locator('#card h2')).toHaveText('Zeus');
+    await expect(page.locator('#card')).toBeVisible();
+    await expect.poll(cypher).toBe(Q.FIGURE_CARD);
+
+    await page.locator(`.view[data-view="${mode}"]`).click();
+    await expect(page.locator('#card')).toBeHidden();
+    await expect.poll(cypher).toBe(statement);
+    await expect(page.locator('#cypher-params')).toHaveText('');
+  }
+
+  await page.locator('.view[data-view="bridges"]').click();
+  await page.locator('.bridges li button').first().click();
+  await expect.poll(cypher).toBe(Q.BRIDGES);
+
+  await page.locator('.view[data-view="motifs"]').click();
+  await page.locator('.motif-btn[data-motif="flood"]').click();
+  await expect.poll(cypher).toBe(Q.STORY_MOTIF);
+  await expect(page.locator('#cypher-params')).toHaveText('{"key":"flood"}');
+
+  expect(errors).toEqual([]);
 });
 
 test('a second visit reopens the store from OPFS without reloading it', async ({ page }) => {
