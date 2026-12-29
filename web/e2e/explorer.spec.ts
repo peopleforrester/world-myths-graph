@@ -43,6 +43,28 @@ test('Relate loads the myths in the page and every view answers from it', async 
   expect(errors).toEqual([]);
 });
 
+test('two children with one name get distinct chips that each open their own card', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#enter').click();
+  await page.locator('#search').fill('Zeus');
+  await page.locator('#search-list button').first().click();
+  await expect(page.locator('#card h2')).toHaveText('Zeus');
+
+  const children = page.locator('#card .chips[data-rel="children"] .chip');
+  await expect(children.filter({ hasText: 'Sarpedon' })).toHaveCount(2);
+  const texts = await children.allInnerTexts();
+  expect(new Set(texts).size).toBe(texts.length);
+
+  const keys = await children.filter({ hasText: 'Sarpedon' }).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key));
+  for (const key of keys) {
+    await page.locator(`#card .chips[data-rel="children"] .chip[data-key="${key}"]`).click();
+    await expect(page.locator('#card h2')).toHaveText('Sarpedon');
+    await expect(page.locator('#card .card-source')).toContainText(`${key} on Wikidata`);
+    await page.locator('#card .chips[data-rel="parents"] .chip[data-key="Q34201"]').click();
+    await expect(page.locator('#card h2')).toHaveText('Zeus');
+  }
+});
+
 test('a second visit reopens the store from OPFS without reloading it', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('#enter')).toBeEnabled();

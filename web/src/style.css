@@ -161,6 +161,7 @@ input[type=search]::placeholder { color: rgba(255,243,224,.55); }
   font: 600 1.05rem/1.2 var(--display);
 }
 .chip:hover { background: var(--c, var(--gold)); color: var(--ink); }
+.chip small { display: block; font: 400 .78rem/1.2 var(--text); opacity: .8; }
 .chip.motif { --c: var(--gold); }
 .eq { font-size: .8rem; color: var(--gold); margin: 0 .35rem; }
 .bridges, .tellings, .path { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
