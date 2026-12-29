@@ -232,7 +232,15 @@ function flyTo(keys: string[]) {
 
 // ---------- Figure card ----------
 const chip = (f: Row) =>
-  `<button class="chip" data-key="${esc(f.key)}" style="--c:${CONTINENT_COLOR[continentOf.get(String(f.home ?? '')) ?? ''] ?? GOLD}">${esc(f.name)}</button>`;
+  `<button class="chip" data-key="${esc(f.key)}" style="--c:${CONTINENT_COLOR[continentOf.get(String(f.home ?? '')) ?? ''] ?? GOLD}">${esc(f.name)}${f.note ? `<small>${esc(f.note)}</small>` : ''}</button>`;
+
+// Two relatives with one name are told apart by their description, or by key when that matches too.
+const notes = (rows: Row[]) => rows.map((r) => {
+  const twins = rows.filter((o) => o.name === r.name);
+  if (twins.length < 2) return '';
+  const desc = String(r.description ?? '');
+  return desc && twins.filter((o) => String(o.description ?? '') === desc).length === 1 ? desc : String(r.key);
+});
 
 const tag = (f: Row) =>
   `<span class="chip" style="--c:${CONTINENT_COLOR[continentOf.get(String(f.home ?? '')) ?? ''] ?? GOLD}">${esc(f.name)}</span>`;
@@ -241,8 +249,10 @@ async function showFigure(key: string) {
   const f = (await engine.query(Q.FIGURE_CARD, { key })).rows[0];
   if (!f) return;
   const home = pantheons.get(String(f.home));
-  const fam = (title: string, rows: Row[]) =>
-    rows.length ? `<h3>${title}</h3><div class="chips">${rows.map((r) => chip({ ...r, home: graph.hasNode(String(r.key)) ? graph.getNodeAttribute(String(r.key), 'home') : '' })).join('')}</div>` : '';
+  const fam = (title: string, rows: Row[]) => {
+    const note = notes(rows);
+    return rows.length ? `<h3>${title}</h3><div class="chips" data-rel="${title.toLowerCase()}">${rows.map((r, i) => chip({ ...r, home: graph.hasNode(String(r.key)) ? graph.getNodeAttribute(String(r.key), 'home') : '', note: note[i] })).join('')}</div>` : '';
+  };
   const elsewhere = f.elsewhere as Row[];
   $('#card-body').innerHTML = `
     ${home?.art ? `<div class="card-art" style="background-image:url(${BASE}${home.art})"></div>` : ''}

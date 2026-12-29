@@ -73,3 +73,20 @@ def test_views_return_what_the_page_expects(page_db):
     flood = {r["culture"] for r in rows(db, q["STORY_MOTIF"], PARAMS["STORY_MOTIF"])}
     assert {"greek", "mesopotamian", "hebrew"} <= flood
     assert rows(db, q["SEARCH"], PARAMS["SEARCH"])[0]["name"] == "Zeus"
+
+
+def test_every_card_lists_each_relative_once(page_db):
+    db, q, snap = page_db
+    for figure in snap["nodes"]["Figure"]:
+        card = rows(db, q["FIGURE_CARD"], {"key": figure["key"]})[0]
+        for field in ("parents", "children", "consorts"):
+            keys = [r["key"] for r in card[field]]
+            assert len(keys) == len(set(keys)), (figure["key"], field, keys)
+
+
+def test_zeus_card_tells_the_two_sarpedons_apart(page_db):
+    db, q, _ = page_db
+    card = rows(db, q["FIGURE_CARD"], PARAMS["FIGURE_CARD"])[0]
+    sarpedons = [c for c in card["children"] if c["name"] == "Sarpedon"]
+    assert {c["key"] for c in sarpedons} == {"Q762520", "Q917719"}
+    assert len({c["description"] for c in sarpedons}) == 2

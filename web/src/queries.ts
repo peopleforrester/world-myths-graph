@@ -19,9 +19,12 @@ RETURN a.key AS s, b.key AS e, type(r) AS type, coalesce(r.cross, false) AS cros
 export const FIGURE_CARD = `MATCH (f:Figure {key: $key})
 RETURN f.key AS key, f.name AS name, f.kind AS kind, f.description AS description, f.home AS home,
   [(f)-[:MEMBER_OF]->(p:Pantheon) | p.name] AS pantheons,
-  [(p:Figure)-[:PARENT_OF]->(f) | {key: p.key, name: p.name}] AS parents,
-  [(f)-[:PARENT_OF]->(c:Figure) | {key: c.key, name: c.name}] AS children,
-  [(f)-[:SPOUSE_OF]-(s:Figure) | {key: s.key, name: s.name}] AS consorts,
+  COLLECT { MATCH (p:Figure)-[:PARENT_OF]->(f) WITH DISTINCT p
+    RETURN {key: p.key, name: p.name, description: p.description} ORDER BY p.name, p.key } AS parents,
+  COLLECT { MATCH (f)-[:PARENT_OF]->(c:Figure) WITH DISTINCT c
+    RETURN {key: c.key, name: c.name, description: c.description} ORDER BY c.name, c.key } AS children,
+  COLLECT { MATCH (f)-[:SPOUSE_OF]-(s:Figure) WITH DISTINCT s
+    RETURN {key: s.key, name: s.name, description: s.description} ORDER BY s.name, s.key } AS consorts,
   [(f)-[:SAME_FIGURE_AS]-(o:Figure) | {key: o.key, name: o.name, home: o.home}] AS elsewhere,
   [(f)-[:EMBODIES]->(m:Motif) | {key: m.key, name: m.name}] AS motifs,
   [(f)-[:APPEARS_IN]->(s:Story) | s.name] AS stories`;
