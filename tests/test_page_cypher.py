@@ -28,11 +28,12 @@ PARAMS = {
     "STORY_MOTIF": {"key": "flood"},
 }
 
-pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-
-
 @pytest.fixture(scope="module")
 def page_db(tmp_path_factory):
+    if shutil.which("node") is None:
+        pytest.fail("node is not installed; this test runs the page's TypeScript with Node 26")
+    if not (WEB / "node_modules").is_dir():
+        pytest.fail("web/node_modules is missing; run `npm ci` in web/ before pytest")
     out = tmp_path_factory.mktemp("snap") / "snapshot.json"
     env = {"GRAPH": str(FIXTURE), "OUT": str(out)}
     subprocess.run(["node", "scripts/build-snapshot.ts"], cwd=WEB, check=True,

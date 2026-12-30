@@ -89,3 +89,16 @@ projection that keeps their labels apart turns back into the near-map #5 faults.
 - Roundel labels are Alegreya Sans Bold sized in graph units, so they scale with
   the camera and the layout can keep them apart. Grenze Gotisch stays for titles.
 - `d3-geo` and `@types/d3-geo` were removed: the layout no longer projects.
+
+## 2026-12-30 · 3.3 · The Test command installs the web packages before pytest (#26)
+
+`tests/test_page_cypher.py` runs `web/scripts/build-snapshot.ts`, which
+imports `d3-geo` from `web/node_modules`. Commit `939e20d` added that test
+and a Test command that ran `uv run pytest -q` before `npm ci`, so on a
+fresh clone both of its tests errored with `ERR_MODULE_NOT_FOUND`. CI never
+showed it: its Python job deselects the file, and its web job runs it after
+`npm ci`. The Test command now starts with `(cd web && npm ci)`.
+`tests/test_agents_md.py` fails if a later edit puts `pytest` ahead of
+`npm ci` again, and the page-Cypher fixture fails with a message naming
+the missing install in place of the bare exit status. Its skip when `node`
+is absent is now a failure as well.
