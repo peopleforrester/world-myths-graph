@@ -8,7 +8,7 @@ Gods, heroes and monsters of 33 pantheons on six continents, with every being tw
 
 ## Views
 
-- **Atlas.** Every pantheon sits at its homeland on an Equal Earth map, as a painted roundel holding its gods, heroes and creatures. The best known sit at the center.
+- **Atlas.** Every pantheon is a painted roundel, grouped by continent from the Americas in the west to Asia and Oceania in the east. One gold edge joins each pair of pantheons with figures in common, its width growing with their count of shared figures.
 - **Figure cards.** Search any name. The card shows parents, children, consorts, the roles a figure embodies, and the same figure in other cultures.
 - **Bridges.** Figures Wikidata records as one being told by two cultures, drawn as gold arcs across the map.
 - **Motifs.** Roles that recur everywhere (sun, war, death, creation) and the great flood, told from Mesopotamia to the Andes.
@@ -22,7 +22,7 @@ The first visit loads the graph into Relate over the browser's private file syst
 ```
 Wikidata (CC0) ──► pipeline/ (Python, relate-db) ──► data/graph.json
                                                         │
-                    web/scripts/build-snapshot.ts ◄─────┘  layout: Equal Earth + sunflower
+                    web/scripts/build-snapshot.ts ◄─────┘  layout: continent board + collision
                                 │
                     web/public/data/myths-snapshot.json
                                 │

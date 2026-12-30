@@ -13,8 +13,10 @@ export const ATLAS_CULTURES_ONLY = `MATCH (c:Culture)-[:IN]->(k:Continent)
 WHERE c.x IS NOT NULL AND NOT EXISTS { (:Pantheon)-[:OF_CULTURE]->(c) }
 RETURN c.key AS key, c.name AS name, k.key AS continent, c.x AS x, c.y AS y, c.r AS r`;
 
-export const ATLAS_LINKS = `MATCH (a:Figure)-[r:PARENT_OF|SPOUSE_OF|SAME_FIGURE_AS]->(b:Figure)
-RETURN a.key AS s, b.key AS e, type(r) AS type, coalesce(r.cross, false) AS cross`;
+export const ATLAS_PAIRS = `MATCH (a:Figure)-[r:SAME_FIGURE_AS]-(b:Figure)
+WHERE r.cross AND a.home < b.home
+RETURN a.home AS s, b.home AS e, count(r) AS shared
+ORDER BY shared DESC, s, e`;
 
 export const FIGURE_CARD = `MATCH (f:Figure {key: $key})
 RETURN f.key AS key, f.name AS name, f.kind AS kind, f.description AS description, f.home AS home,

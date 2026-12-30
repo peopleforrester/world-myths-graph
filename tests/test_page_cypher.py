@@ -10,6 +10,7 @@ import relate
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
+FIXTURE = ROOT / "tests" / "fixtures" / "graph.json"
 EXPORT = """
 import * as Q from './src/queries.ts';
 import * as S from './src/schema.ts';
@@ -33,7 +34,7 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is no
 @pytest.fixture(scope="module")
 def page_db(tmp_path_factory):
     out = tmp_path_factory.mktemp("snap") / "snapshot.json"
-    env = {"GRAPH": str(ROOT / "tests" / "fixtures" / "graph.json"), "OUT": str(out)}
+    env = {"GRAPH": str(FIXTURE), "OUT": str(out)}
     subprocess.run(["node", "scripts/build-snapshot.ts"], cwd=WEB, check=True,
                    capture_output=True, env={**__import__("os").environ, **env})
     st = json.loads(subprocess.run(["node", "--input-type=module", "-e", EXPORT], cwd=WEB,
@@ -73,3 +74,23 @@ def test_views_return_what_the_page_expects(page_db):
     flood = {r["culture"] for r in rows(db, q["STORY_MOTIF"], PARAMS["STORY_MOTIF"])}
     assert {"greek", "mesopotamian", "hebrew"} <= flood
     assert rows(db, q["SEARCH"], PARAMS["SEARCH"])[0]["name"] == "Zeus"
+
+
+def test_atlas_pairs_are_one_row_per_pantheon_pair(page_db):
+    db, q, _ = page_db
+    fixture = json.loads(FIXTURE.read_text())
+    home = {n["key"]: n["props"].get("home") for n in fixture["nodes"] if n["label"] == "Figure"}
+    greek_roman = sum(
+        1
+        for r in fixture["rels"]
+        if r["type"] == "SAME_FIGURE_AS" and r["props"].get("cross")
+        and {home[r["start"]], home[r["end"]]} == {"greek", "roman"}
+    )
+    pairs = rows(db, q["ATLAS_PAIRS"])
+    keys = [(p["s"], p["e"]) for p in pairs]
+    assert len(keys) == len(set(keys))
+    assert all(s < e for s, e in keys)
+    assert [p for p in pairs if {p["s"], p["e"]} == {"greek", "roman"}] == [
+        {"s": "greek", "e": "roman", "shared": greek_roman}
+    ]
+    assert greek_roman > 1

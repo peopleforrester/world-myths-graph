@@ -1,4 +1,4 @@
-// ABOUTME: The explorer page: splash, the painted atlas of pantheons, search, views and the figure card.
+// ABOUTME: The explorer page: splash, the painted atlas of pantheons and their shared-figure edges, views and the card.
 // ABOUTME: Every figure, link and list on screen comes from Cypher run by Relate inside this page.
 import '@fontsource/grenze-gotisch/600.css';
 import '@fontsource/grenze-gotisch/800.css';
@@ -12,9 +12,13 @@ import { pathCurved, pathLine } from 'sigma/rendering';
 
 import { CONTINENT_COLOR, GOLD, nodeSize } from './palette.ts';
 import { Engine, type Envelope } from './engine.ts';
+import { atlasBounds, labelBox, LABEL_EM, pairWidths, type Pair, type Roundel } from './layout.ts';
 import * as Q from './queries.ts';
 
 type Row = Record<string, unknown>;
+/** A relationship to draw while a selection is shown: start figure, end figure, type. */
+type Link = [string, string, string];
+interface PairEdge extends Pair { width: number; el: SVGLineElement }
 interface Pantheon {
   key: string; name: string; continent: string; continentName: string; place: string;
   x: number; y: number; r: number; art: string; members: number;
@@ -28,19 +32,21 @@ const $ = <T extends HTMLElement>(sel: string): T => {
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BASE = import.meta.env.BASE_URL;
+const SVG = 'http://www.w3.org/2000/svg';
 
 const engine = new Engine();
 const graph = new Graph({ multi: false, type: 'directed', allowSelfLoops: false });
 const pantheons = new Map<string, Pantheon>();
 const continentOf = new Map<string, string>();
+const pairEdges: PairEdge[] = [];
+/** Roundel labels never grow past this, however far the camera zooms in. */
+const LABEL_MAX_PX = 20;
 let renderer: Sigma | null = null;
 
 const state = {
   focus: null as Set<string> | null,
-  focusEdges: null as Set<string> | null,
   focusLabels: null as Set<string> | null,
   hidden: new Set<string>(),
-  bridgesShown: reduced,
 };
 
 // ---------- Cypher panel ----------
@@ -83,10 +89,7 @@ function openAtlas() {
   if (reduced) return;
   renderer?.getCamera().setState({ x: 0.5, y: 0.5, ratio: 2.2 });
   renderer?.getCamera().animate({ ratio: 1 }, { duration: 1600, easing: 'cubicOut' });
-  window.setTimeout(() => {
-    state.bridgesShown = true;
-    renderer?.refresh();
-  }, 2300);
+  window.setTimeout(() => document.body.classList.add('pairs-on'), 2300);
 }
 
 // ---------- Atlas ----------
@@ -100,6 +103,7 @@ async function buildAtlas() {
     pantheons.set(String(c.key), { key: String(c.key), name: String(c.name), continent: String(c.continent),
       continentName: '', place: '', x: Number(c.x), y: Number(c.y), r: Number(c.r), art: '', members: 0 });
   }
+  // Figures wait in the graph unseen; the atlas draws them only for a selection.
   for (const f of (await engine.query(Q.ATLAS_FIGURES)).rows) {
     const home = String(f.home);
     graph.addNode(String(f.key), {
@@ -107,65 +111,74 @@ async function buildAtlas() {
       size: nodeSize(Number(f.fame ?? 0)), color: CONTINENT_COLOR[continentOf.get(home) ?? ''] ?? '#fff3e0',
     });
   }
-  for (const r of (await engine.query(Q.ATLAS_LINKS)).rows) {
-    const s = String(r.s);
-    const e = String(r.e);
-    if (!graph.hasNode(s) || !graph.hasNode(e) || graph.hasEdge(s, e)) continue;
-    const bridge = r.type === 'SAME_FIGURE_AS' && r.cross === true;
-    graph.addDirectedEdgeWithKey(`${r.type}:${s}:${e}`, s, e, {
-      path: bridge ? 'curved' : 'straight', rel: r.type, bridge,
-      size: bridge ? 1.1 : 0.6, color: bridge ? 'rgba(255,201,74,0.45)' : 'rgba(255,243,224,0.16)',
-    });
-  }
+  const roundels: Roundel[] = [...pantheons.values()].map((p) => {
+    const c = { key: p.key, x: p.x, y: p.y, r: p.r };
+    return { ...c, text: p.name, label: labelBox(c, p.name) };
+  });
+  const pairs: Pair[] = (await engine.query(Q.ATLAS_PAIRS)).rows.map((r) => ({
+    s: String(r.s), e: String(r.e), shared: Number(r.shared),
+  }));
+  const widths = pairWidths(pairs, roundels);
   renderer = new Sigma(graph, $('#atlas'), {
     primitives: { edges: { paths: [pathLine(), pathCurved({ curvature: 0.35 })] } },
     styles: {
       nodes: {
         ...DEFAULT_STYLES.nodes,
-        labelFont: 'Grenze Gotisch', labelSize: 15, labelColor: '#fff3e0',
+        labelFont: 'Alegreya Sans', labelSize: 15, labelColor: '#fff3e0',
         backdropColor: '#12071a', backdropBorderColor: GOLD, backdropBorderWidth: 2,
         backdropShadowColor: 'rgba(255,201,74,0.6)', backdropShadowBlur: 18,
       },
       edges: { ...DEFAULT_STYLES.edges, path: { attribute: 'path', defaultValue: 'straight' } },
     },
     settings: {
-      labelRenderedSizeThreshold: 9, stagePadding: 110, labelDensity: 0.6, minCameraRatio: 0.03, maxCameraRatio: 4,
+      labelRenderedSizeThreshold: 9, stagePadding: 40, labelDensity: 0.6, minCameraRatio: 0.03, maxCameraRatio: 4,
     },
     nodeReducer: (key, data, attrs) => {
-      if (state.hidden.has(continentOf.get(String(attrs.home)) ?? '')) {
+      if (!state.focus?.has(key) || state.hidden.has(continentOf.get(String(attrs.home)) ?? '')) {
         return { ...data, visibility: 'hidden' };
       }
-      if (state.focus && !state.focus.has(key)) {
-        return { ...data, color: 'rgba(255,243,224,0.10)', label: null, zIndex: 0 };
-      }
-      if (state.focus) {
-        return { ...data, labelVisibility: state.focusLabels?.has(key) ? 'visible' : 'auto', zIndex: 2 };
-      }
-      return data;
+      return { ...data, labelVisibility: state.focusLabels?.has(key) ? 'visible' : 'auto', zIndex: 2 };
     },
-    edgeReducer: (key, data, attrs) => {
-      const [, s, e] = key.split(':');
-      const hide = state.hidden.has(continentOf.get(graph.getNodeAttribute(s, 'home')) ?? '')
-        || state.hidden.has(continentOf.get(graph.getNodeAttribute(e, 'home')) ?? '');
-      if (hide || (attrs.bridge && !state.bridgesShown)) return { ...data, visibility: 'hidden' };
-      if (state.focusEdges) {
-        return state.focusEdges.has(key)
-          ? { ...data, color: GOLD, size: 3.2, zIndex: 3 }
-          : { ...data, visibility: attrs.bridge ? 'visible' : 'hidden', color: 'rgba(255,201,74,0.12)' };
-      }
-      return data;
+    edgeReducer: (key, data) => {
+      const hide = graph.extremities(key).some((n) =>
+        state.hidden.has(continentOf.get(graph.getNodeAttribute(n, 'home')) ?? ''));
+      return hide ? { ...data, visibility: 'hidden' } : data;
     },
   });
-  buildRoundels();
+  renderer.setCustomBBox(atlasBounds(roundels));
+  buildRoundels(pairs, widths);
   renderer.on('clickNode', ({ node }) => showFigure(node));
   renderer.on('clickStage', () => clearFocus());
   renderer.on('enterNode', () => ($('#atlas').style.cursor = 'pointer'));
   renderer.on('leaveNode', () => ($('#atlas').style.cursor = ''));
+  renderer.on('afterProcess', countDrawn);
   renderer.on('afterRender', placeRoundels);
+  renderer.refresh();
 }
 
-function buildRoundels() {
+/** Record on the canvas how many figures it draws, so a reader of the page can check the atlas holds none. */
+function countDrawn() {
+  let n = 0;
+  graph.forEachNode((k) => {
+    if (renderer?.getNodeDisplayData(k)?.visibility !== 'hidden') n++;
+  });
+  $('#atlas').dataset.figuresDrawn = String(n);
+}
+
+function buildRoundels(pairs: Pair[], widths: Map<string, number>) {
   const layer = $('#roundels');
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.id = 'pairs';
+  for (const p of pairs) {
+    const el = document.createElementNS(SVG, 'line');
+    el.dataset.pair = `${p.s}|${p.e}`;
+    el.dataset.shared = String(p.shared);
+    el.innerHTML = `<title>${esc(pantheons.get(p.s)?.name)} and ${esc(pantheons.get(p.e)?.name)} share ${p.shared} ${p.shared === 1 ? 'figure' : 'figures'}</title>`;
+    svg.appendChild(el);
+    pairEdges.push({ ...p, width: widths.get(`${p.s}|${p.e}`)!, el });
+  }
+  layer.appendChild(svg);
+  if (reduced) document.body.classList.add('pairs-on');
   const order = ['europe', 'africa', 'asia', 'north_america', 'south_america', 'oceania'];
   for (const p of pantheons.values()) {
     const el = document.createElement('div');
@@ -182,22 +195,39 @@ function buildRoundels() {
 
 function placeRoundels() {
   if (!renderer) return;
+  const unit = Math.abs(renderer.graphToViewport({ x: 1, y: 0 }).x - renderer.graphToViewport({ x: 0, y: 0 }).x);
+  $('#roundels').style.setProperty('--label', `${Math.min(LABEL_EM * unit, LABEL_MAX_PX)}px`);
+  const at = new Map<string, { x: number; y: number }>();
   for (const el of document.querySelectorAll<HTMLElement>('.roundel')) {
     const p = pantheons.get(el.dataset.key!)!;
     const c = renderer.graphToViewport({ x: p.x, y: p.y });
-    const edge = renderer.graphToViewport({ x: p.x + p.r, y: p.y });
-    const r = Math.abs(edge.x - c.x) * 1.08;
+    const r = p.r * unit;
+    at.set(p.key, c);
     el.style.transform = `translate(${c.x - r}px, ${c.y - r}px)`;
     el.style.width = el.style.height = `${2 * r}px`;
-    el.classList.toggle('small', r < 46);
     el.classList.toggle('off', state.hidden.has(p.continent));
+  }
+  for (const p of pairEdges) {
+    const a = at.get(p.s)!;
+    const b = at.get(p.e)!;
+    p.el.setAttribute('x1', a.x.toFixed(1));
+    p.el.setAttribute('y1', a.y.toFixed(1));
+    p.el.setAttribute('x2', b.x.toFixed(1));
+    p.el.setAttribute('y2', b.y.toFixed(1));
+    p.el.setAttribute('stroke-width', (p.width * unit).toFixed(2));
+    p.el.classList.toggle('off', state.hidden.has(continentOf.get(p.s) ?? '') || state.hidden.has(continentOf.get(p.e) ?? ''));
   }
 }
 
-function setFocus(nodes: string[] | null, edges: string[] | null = null, labels: string[] | null = nodes) {
+function setFocus(nodes: string[] | null, links: Link[] = [], labels: string[] | null = nodes) {
   state.focus = nodes ? new Set(nodes) : null;
   state.focusLabels = labels ? new Set(labels) : null;
-  state.focusEdges = edges ? new Set(edges) : null;
+  graph.clearEdges();
+  for (const [s, e, rel] of links) {
+    if (!graph.hasNode(s) || !graph.hasNode(e) || graph.hasEdge(s, e) || graph.hasEdge(e, s)) continue;
+    const bridge = rel === 'SAME_FIGURE_AS';
+    graph.addDirectedEdge(s, e, { path: bridge ? 'curved' : 'straight', rel, size: 3.2, color: GOLD, zIndex: 3 });
+  }
   document.body.classList.toggle('focused', !!nodes);
   renderer?.refresh();
 }
@@ -257,9 +287,15 @@ async function showFigure(key: string) {
     ${(f.stories as string[]).length ? `<h3>Told in</h3><p>${(f.stories as string[]).map(esc).join(', ')}</p>` : ''}
     <p class="card-source"><a href="https://www.wikidata.org/wiki/${esc(f.key)}" target="_blank" rel="noopener">${esc(f.key)} on Wikidata</a></p>`;
   $('#card').classList.add('open');
-  const near = [key, ...graph.neighbors(key)];
+  const links: Link[] = [
+    ...(f.parents as Row[]).map((p): Link => [String(p.key), key, 'PARENT_OF']),
+    ...(f.children as Row[]).map((c): Link => [key, String(c.key), 'PARENT_OF']),
+    ...(f.consorts as Row[]).map((c): Link => [key, String(c.key), 'SPOUSE_OF']),
+    ...elsewhere.map((o): Link => [key, String(o.key), 'SAME_FIGURE_AS']),
+  ];
+  const near = [key, ...links.map(([s, e]) => (s === key ? e : s))];
   const named = [key, ...[elsewhere, f.parents as Row[], f.consorts as Row[]].flat().map((r) => String(r.key))];
-  setFocus(near, graph.edges(key), named);
+  setFocus(near, links, named);
   flyTo(near);
 }
 
@@ -295,7 +331,7 @@ async function showBridges() {
       const r = rows[Number(b.dataset.i)];
       const a = String(r.a);
       const z = String(r.b);
-      setFocus([a, z], graph.edges(a, z).concat(graph.edges(z, a)));
+      setFocus([a, z], [[a, z, 'SAME_FIGURE_AS']]);
       flyTo([a, z]);
     };
   });
@@ -325,7 +361,7 @@ async function showMotif(key: string, type: string) {
     highlightRoundels(new Set(byHome.keys()));
     // Name one figure per culture, the best known, so a crowded continent stays legible.
     const leaders = [...byHome.values()].map((list) => String(list.reduce((a, b) => (Number(b.fame) > Number(a.fame) ? b : a)).key));
-    setFocus(rows.map((r) => String(r.key)), null, leaders);
+    setFocus(rows.map((r) => String(r.key)), [], leaders);
     if (out) out.innerHTML = `<ol class="tellings">${[...byHome].map(([h, fs]) => `<li><b>${esc(pantheons.get(h)?.name ?? h)}</b> ${fs.slice(0, 6).map(chip).join('')}</li>`).join('')}</ol>`;
     flyTo(rows.map((r) => String(r.key)));
   }
@@ -357,8 +393,7 @@ function showPath() {
     const words: Record<string, string> = { PARENT_OF: 'kin of', SPOUSE_OF: 'consort of', SAME_FIGURE_AS: 'is also' };
     out.innerHTML = `<ol class="path">${figs.map((f, i) => `<li>${chip(f)}${i < links.length ? `<span class="eq">${words[links[i]] ?? links[i]}</span>` : ''}</li>`).join('')}</ol>`;
     const keys = figs.map((f) => String(f.key));
-    const edges = keys.slice(1).flatMap((k, i) => graph.edges(keys[i], k).concat(graph.edges(k, keys[i])));
-    setFocus(keys, edges);
+    setFocus(keys, keys.slice(1).map((k, i): Link => [keys[i], k, links[i]]));
     flyTo(keys);
   };
   wireSearch($('#path-from'), $('#path-from-list'), (r) => { picked.from = r; $<HTMLInputElement>('#path-from').value = String(r.name); void go(); });

@@ -1,9 +1,15 @@
-// ABOUTME: Pure layout for the atlas: pantheons at their homeland on an Equal Earth map, figures in a sunflower.
-// ABOUTME: Used at build time by scripts/build-snapshot.ts, so the page opens on a finished picture.
-import { geoEqualEarth } from 'd3-geo';
+// ABOUTME: Pure layout for the atlas: one roundel per pantheon on a continent board, labels kept clear by collision.
+// ABOUTME: The build bakes the positions; the page fits its camera to atlasBounds and sizes pair edges with pairWidths.
+
+export interface GraphFile {
+  nodes: { label: string; key: string; props: Record<string, unknown> }[];
+  rels: { type: string; start: string; end: string; props: Record<string, unknown> }[];
+}
 
 export interface Place {
   key: string;
+  label: string;
+  continent: string;
   lon: number;
   lat: number;
   members: number;
@@ -16,76 +22,363 @@ export interface Circle {
   r: number;
 }
 
-/** Map width in graph units; heights follow the projection. */
-export const MAP_WIDTH = 7000;
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-
-/** Radius of a pantheon's roundel from its member count. */
-export function roundelRadius(members: number): number {
-  return 45 + 7 * Math.sqrt(members);
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
 
-/** Project each place with Equal Earth; y grows upward, as the graph renderer expects. */
-export function project(places: Place[]): Circle[] {
-  const proj = geoEqualEarth().scale(MAP_WIDTH / (2 * Math.PI * 0.8)).translate([0, 0]);
-  return places.map((p) => {
-    const xy = proj([p.lon, p.lat]);
-    if (!xy) throw new Error(`cannot project ${p.key} at ${p.lon}, ${p.lat}`);
-    return { key: p.key, x: xy[0], y: -xy[1], r: roundelRadius(p.members) };
-  });
+export interface Roundel extends Circle {
+  text: string;
+  label: Box;
+}
+
+export interface Bounds {
+  x: [number, number];
+  y: [number, number];
+}
+
+export interface Pair {
+  s: string;
+  e: string;
+  shared: number;
+}
+
+/** Roundel label font size in graph units; the page scales it with the camera, as it does the roundels. */
+export const LABEL_EM = 15;
+/** A label's height and its horizontal padding plus border, in ems; style.css draws `.roundel-name` to match. */
+export const LABEL_HEIGHT = 1.6;
+export const LABEL_PAD = 1.3;
+/** How far below the roundel's rim the label's center sits, in ems. */
+export const LABEL_DROP = 0.35;
+/** The ink and glow rings style.css draws outside a roundel's radius. */
+export const RING = 6;
+/** Clear space the layout keeps between any two roundels or labels. */
+export const GAP = 10;
+/** Pair edge widths in graph units: the thinnest, and the most the widest may reach. */
+export const PAIR_MIN = 1.5;
+export const PAIR_MAX = 26;
+
+/**
+ * Where each continent's cluster sits, read west to east like a map without claiming to be one:
+ * the Americas, then Europe over Africa, then Asia over Oceania.
+ */
+const BOARD: Record<string, [number, number]> = {
+  north_america: [-300, 150],
+  south_america: [-280, -200],
+  europe: [-60, 135],
+  africa: [-35, -215],
+  asia: [320, 110],
+  oceania: [275, -240],
+};
+/** Graph units per degree for the offsets that keep a continent's cultures in their rough relative places. */
+const GEO = 3;
+/** Pull toward a culture's board cell, and the spring strength of the most-shared pair. */
+const PULL = 0.02;
+const SPRING = 0.5;
+/** Room a spring leaves between two roundels' rings, so even the most-shared edge shows a stretch of its width. */
+const SPRING_REST = 40;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+/** Radius of a pantheon's roundel from its member count; the cube root keeps Greek from swallowing the board. */
+export function roundelRadius(members: number): number {
+  return 20 + 8 * Math.cbrt(members);
+}
+
+/** A conservative width for a label in Alegreya Sans Bold, in ems. */
+export function labelWidthEm(text: string): number {
+  let w = 0;
+  for (const ch of text) {
+    if (ch === ' ') w += 0.25;
+    else if (ch !== ch.toLowerCase()) w += 0.64;
+    else w += 0.52;
+  }
+  return w;
+}
+
+/** The box a roundel's label takes, centered under the roundel and straddling its rim; y grows upward. */
+export function labelBox(c: Circle, text: string): Box {
+  const w = (labelWidthEm(text) + LABEL_PAD) * LABEL_EM;
+  const h = LABEL_HEIGHT * LABEL_EM;
+  const cy = c.y - c.r - LABEL_DROP * LABEL_EM;
+  return { x0: c.x - w / 2, x1: c.x + w / 2, y0: cy - h / 2, y1: cy + h / 2 };
 }
 
 /**
- * Push overlapping circles apart until none overlap (with a gap), keeping each near its anchor.
- * Deterministic: the same input always gives the same output.
+ * Where each figure lives: its own pantheon, or for a figure with none, the culture of a story it appears in.
+ * Figures with neither are left out of the atlas.
  */
-export function relax(circles: Circle[], gap = 24, iterations = 600): Circle[] {
-  const out = circles.map((c) => ({ ...c }));
-  const anchors = circles.map((c) => ({ x: c.x, y: c.y }));
-  for (let it = 0; it < iterations; it++) {
-    let moved = false;
-    for (let i = 0; i < out.length; i++) {
-      for (let j = i + 1; j < out.length; j++) {
-        const a = out[i];
-        const b = out[j];
-        let dx = b.x - a.x;
-        let dy = b.y - a.y;
-        let d = Math.hypot(dx, dy);
-        const min = a.r + b.r + gap;
-        if (d >= min) continue;
-        if (d === 0) {
-          dx = 1;
-          dy = 0;
-          d = 1;
-        }
-        const push = (min - d) / 2;
-        a.x -= (dx / d) * push;
-        a.y -= (dy / d) * push;
-        b.x += (dx / d) * push;
-        b.y += (dy / d) * push;
-        moved = true;
-      }
+export function homes(graph: GraphFile): Map<string, string> {
+  const toldIn = new Map(graph.rels.filter((r) => r.type === 'TOLD_IN').map((r) => [r.start, r.end]));
+  const home = new Map<string, string>();
+  for (const n of graph.nodes) if (n.label === 'Figure' && n.props.home) home.set(n.key, n.props.home as string);
+  for (const r of graph.rels) {
+    if (r.type === 'APPEARS_IN' && !home.has(r.start) && toldIn.has(r.end)) home.set(r.start, toldIn.get(r.end)!);
+  }
+  return home;
+}
+
+/** One place per culture that has figures, labeled with its pantheon's name where it has one. */
+export function places(graph: GraphFile, home: Map<string, string>): Place[] {
+  const members = new Map<string, number>();
+  for (const h of home.values()) members.set(h, (members.get(h) ?? 0) + 1);
+  const pantheonName = new Map(graph.nodes.filter((n) => n.label === 'Pantheon').map((n) => [n.key, String(n.props.name)]));
+  return graph.nodes
+    .filter((n) => n.label === 'Culture' && members.has(n.key))
+    .map((c) => ({
+      key: c.key, label: pantheonName.get(c.key) ?? String(c.props.name), continent: String(c.props.continent),
+      lon: c.props.lon as number, lat: c.props.lat as number, members: members.get(c.key)!,
+    }));
+}
+
+/** Shared figures per pair of homes: cross-culture SAME_FIGURE_AS edges, counted once per edge. */
+export function pairs(graph: GraphFile, home: Map<string, string>): Pair[] {
+  const counts = new Map<string, Pair>();
+  for (const r of graph.rels) {
+    if (r.type !== 'SAME_FIGURE_AS' || !r.props.cross) continue;
+    const a = home.get(r.start);
+    const b = home.get(r.end);
+    if (!a || !b || a === b) continue;
+    const [s, e] = a < b ? [a, b] : [b, a];
+    const p = counts.get(`${s}|${e}`) ?? { s, e, shared: 0 };
+    p.shared++;
+    counts.set(`${s}|${e}`, p);
+  }
+  return [...counts.values()].sort((x, y) => y.shared - x.shared || x.s.localeCompare(y.s) || x.e.localeCompare(y.e));
+}
+
+type Vec = [number, number];
+
+function boxPush(a: Box, b: Box, gap: number): Vec | null {
+  const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + gap;
+  const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) + gap;
+  if (ox <= 0 || oy <= 0) return null;
+  if (ox < oy) return [(b.x0 + b.x1 >= a.x0 + a.x1 ? 1 : -1) * ox, 0];
+  return [0, (b.y0 + b.y1 >= a.y0 + a.y1 ? 1 : -1) * oy];
+}
+
+/** How far to move a circle of radius `r` at (x, y) so it clears the box by `gap`; null when it already does. */
+function circleBoxPush(x: number, y: number, r: number, box: Box, gap: number): Vec | null {
+  const dx = x - Math.min(Math.max(x, box.x0), box.x1);
+  const dy = y - Math.min(Math.max(y, box.y0), box.y1);
+  const d = Math.hypot(dx, dy);
+  const need = r + gap;
+  if (d >= need) return null;
+  if (d > 0) return [(dx / d) * (need - d), (dy / d) * (need - d)];
+  const outs: Vec[] = [[-(x - box.x0 + need), 0], [box.x1 - x + need, 0], [0, -(y - box.y0 + need)], [0, box.y1 - y + need]];
+  return outs.reduce((m, v) => (Math.hypot(...v) < Math.hypot(...m) ? v : m));
+}
+
+function circlePush(a: Circle, ra: number, b: Circle, rb: number, gap: number): Vec | null {
+  let dx = b.x - a.x;
+  let dy = b.y - a.y;
+  let d = Math.hypot(dx, dy);
+  const need = ra + rb + gap;
+  if (d >= need) return null;
+  if (d === 0) {
+    dx = 1;
+    dy = 0;
+    d = 1;
+  }
+  return [(dx / d) * (need - d), (dy / d) * (need - d)];
+}
+
+/** Every way roundel `b` clashes with roundel `a` (circle or label against circle or label), as moves for `b`. */
+function clashes(a: Roundel, b: Roundel, gap: number): Vec[] {
+  const out: Vec[] = [];
+  const cc = circlePush(a, a.r + RING, b, b.r + RING, gap);
+  if (cc) out.push(cc);
+  const ab = circleBoxPush(b.x, b.y, b.r + RING, a.label, gap);
+  if (ab) out.push(ab);
+  const ba = circleBoxPush(a.x, a.y, a.r + RING, b.label, gap);
+  if (ba) out.push([-ba[0], -ba[1]]);
+  const ll = boxPush(a.label, b.label, gap);
+  if (ll) out.push(ll);
+  return out;
+}
+
+function move(n: Roundel, dx: number, dy: number) {
+  n.x += dx;
+  n.y += dy;
+  n.label = { x0: n.label.x0 + dx, x1: n.label.x1 + dx, y0: n.label.y0 + dy, y1: n.label.y1 + dy };
+}
+
+/** Pairs of roundels whose circles or labels overlap, rings included; empty when the atlas is clean. */
+export function overlaps(roundels: Roundel[]): [string, string][] {
+  const out: [string, string][] = [];
+  for (let i = 0; i < roundels.length; i++) {
+    for (let j = i + 1; j < roundels.length; j++) {
+      if (clashes(roundels[i], roundels[j], 0).length) out.push([roundels[i].key, roundels[j].key]);
     }
-    for (let i = 0; i < out.length; i++) {
-      out[i].x += (anchors[i].x - out[i].x) * 0.01;
-      out[i].y += (anchors[i].y - out[i].y) * 0.01;
-    }
-    if (!moved && it > 10) break;
   }
   return out;
 }
 
-/** Largest overlap between any two circles, gap excluded; zero when none overlap. */
-export function maxOverlap(circles: Circle[]): number {
-  let worst = 0;
-  for (let i = 0; i < circles.length; i++) {
-    for (let j = i + 1; j < circles.length; j++) {
-      const a = circles[i];
-      const b = circles[j];
-      worst = Math.max(worst, a.r + b.r - Math.hypot(b.x - a.x, b.y - a.y));
+function separate(nodes: Roundel[]): boolean {
+  let moved = false;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      for (const [dx, dy] of clashes(nodes[i], nodes[j], GAP)) {
+        move(nodes[i], -dx / 2, -dy / 2);
+        move(nodes[j], dx / 2, dy / 2);
+        moved = true;
+      }
     }
   }
-  return worst;
+  return moved;
+}
+
+/** Push every other roundel out of the band each firm pair's edge fills at PAIR_MAX; true when any moved. */
+function clearBands(nodes: Roundel[], firm: [Roundel, Roundel][]): boolean {
+  let moved = false;
+  for (const [a, b] of firm) {
+    for (const c of nodes) {
+      if (c === a || c === b) continue;
+      const q = closestOnSegment(c, a, b);
+      let dx = c.x - q.x;
+      let dy = c.y - q.y;
+      let d = Math.hypot(dx, dy);
+      const need = c.r + RING + PAIR_MAX / 2 + GAP;
+      if (d >= need) continue;
+      if (d === 0) {
+        dx = a.y - b.y;
+        dy = b.x - a.x;
+        d = Math.hypot(dx, dy);
+      }
+      move(c, (dx / d) * (need - d), (dy / d) * (need - d));
+      moved = true;
+    }
+  }
+  return moved;
+}
+
+/** The longitude of `lon` taken within half a turn of `ref`, so Hawaii sits east of New Zealand. */
+function unwrap(lon: number, ref: number): number {
+  return lon - 360 * Math.round((lon - ref) / 360);
+}
+
+/**
+ * Lay the roundels out: each continent's cultures start at its board cell in their rough geographic order,
+ * then collision pushes circles and labels apart, a weak pull keeps each near its start, and springs draw
+ * pairs that share figures together by the square of their share of the most-shared pair. That pair also holds
+ * at its rest length with every other roundel pushed off its edge, so the edge shows at full width.
+ * Deterministic, and throws rather than return an atlas with any overlap or a covered widest edge.
+ */
+export function layoutAtlas(input: Place[], links: Pair[] = []): Roundel[] {
+  const byContinent = new Map<string, Place[]>();
+  for (const p of input) {
+    if (!BOARD[p.continent]) throw new Error(`no board cell for continent ${p.continent} of ${p.key}`);
+    byContinent.set(p.continent, [...(byContinent.get(p.continent) ?? []), p]);
+  }
+  const anchors = new Map<string, Vec>();
+  for (const [continent, list] of byContinent) {
+    const ref = list[0].lon;
+    const lon = list.reduce((s, p) => s + unwrap(p.lon, ref), 0) / list.length;
+    const lat = list.reduce((s, p) => s + p.lat, 0) / list.length;
+    const [bx, by] = BOARD[continent];
+    for (const p of list) anchors.set(p.key, [bx + (unwrap(p.lon, ref) - lon) * GEO, by + (p.lat - lat) * GEO]);
+  }
+  const nodes: Roundel[] = input.map((p) => {
+    const [x, y] = anchors.get(p.key)!;
+    const c = { key: p.key, x, y, r: roundelRadius(p.members) };
+    return { ...c, text: p.label, label: labelBox(c, p.label) };
+  });
+  const at = new Map(nodes.map((n) => [n.key, n]));
+  const springs = links.filter((l) => at.has(l.s) && at.has(l.e));
+  const most = Math.max(1, ...springs.map((l) => l.shared));
+  const firm = springs.filter((l) => l.shared * 2 >= most).map((l): [Roundel, Roundel] => [at.get(l.s)!, at.get(l.e)!]);
+  for (let it = 0; it < 800; it++) {
+    for (const n of nodes) {
+      const [ax, ay] = anchors.get(n.key)!;
+      move(n, (ax - n.x) * PULL, (ay - n.y) * PULL);
+    }
+    for (const l of springs) {
+      const a = at.get(l.s)!;
+      const b = at.get(l.e)!;
+      const d = Math.hypot(b.x - a.x, b.y - a.y);
+      const slack = d - a.r - b.r - 2 * RING - GAP - SPRING_REST;
+      // Springs only pull, except the most-shared pairs', which also push out to their rest so the edge shows.
+      if (slack <= 0 && l.shared * 2 < most) continue;
+      const k = SPRING * (l.shared / most) ** 2 * slack / d / 2;
+      move(a, (b.x - a.x) * k, (b.y - a.y) * k);
+      move(b, (a.x - b.x) * k, (a.y - b.y) * k);
+    }
+    separate(nodes);
+    clearBands(nodes, firm);
+  }
+  for (let it = 0; it < 400; it++) {
+    const pushed = separate(nodes);
+    if (!clearBands(nodes, firm) && !pushed) break;
+  }
+  const left = overlaps(nodes);
+  if (left.length) throw new Error(`atlas layout left overlaps: ${left.map((p) => p.join('/')).join(', ')}`);
+  for (const [a, b] of firm) {
+    if (clearWidth(a, b, nodes) < PAIR_MAX + GAP) throw new Error(`atlas layout left a roundel on the ${a.key}-${b.key} edge`);
+  }
+  const round = (v: number) => Math.round(v * 10) / 10;
+  return nodes.map((n) => {
+    const c = { key: n.key, x: round(n.x), y: round(n.y), r: round(n.r) };
+    return { ...c, text: n.text, label: labelBox(c, n.text) };
+  });
+}
+
+/** The box the page fits its camera to at load: every roundel with its rings, and every label. */
+export function atlasBounds(roundels: Roundel[]): Bounds {
+  const xs = roundels.flatMap((n) => [n.x - n.r - RING, n.x + n.r + RING, n.label.x0, n.label.x1]);
+  const ys = roundels.flatMap((n) => [n.y - n.r - RING, n.y + n.r + RING, n.label.y0, n.label.y1]);
+  return { x: [Math.min(...xs), Math.max(...xs)], y: [Math.min(...ys), Math.max(...ys)] };
+}
+
+type Point = { x: number; y: number };
+
+function closestOnSegment(p: Point, a: Point, b: Point): Point {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return { x: a.x + t * dx, y: a.y + t * dy };
+}
+
+/** Distance from point p to the segment ab. */
+export function segmentDistance(p: Point, a: Point, b: Point): number {
+  const q = closestOnSegment(p, a, b);
+  return Math.hypot(p.x - q.x, p.y - q.y);
+}
+
+/** The widest band the segment between two roundels can have before it reaches any other roundel's rings. */
+export function clearWidth(a: Circle, b: Circle, roundels: Circle[]): number {
+  let room = Infinity;
+  for (const c of roundels) {
+    if (c.key === a.key || c.key === b.key) continue;
+    room = Math.min(room, segmentDistance(c, a, b) - c.r - RING);
+  }
+  return 2 * room;
+}
+
+/**
+ * Each pair's edge width: it grows with the square root of the shared count, from PAIR_MIN for one shared
+ * figure to a cap for the most shared. The cap is PAIR_MAX or less, so the widest band covers no other roundel.
+ */
+export function pairWidths(list: Pair[], roundels: Circle[]): Map<string, number> {
+  const at = new Map(roundels.map((c) => [c.key, c]));
+  const end = (k: string) => {
+    const c = at.get(k);
+    if (!c) throw new Error(`pair end ${k} has no roundel`);
+    return c;
+  };
+  const most = Math.max(1, ...list.map((p) => p.shared));
+  let cap = PAIR_MAX;
+  for (const p of list) if (p.shared === most) cap = Math.min(cap, clearWidth(end(p.s), end(p.e), roundels) - GAP);
+  cap = Math.max(PAIR_MIN, cap);
+  const out = new Map<string, number>();
+  for (const p of list) {
+    end(p.s);
+    end(p.e);
+    const t = most > 1 ? Math.sqrt((p.shared - 1) / (most - 1)) : 0;
+    out.set(`${p.s}|${p.e}`, PAIR_MIN + (cap - PAIR_MIN) * t);
+  }
+  return out;
 }
 
 /**

@@ -16,7 +16,6 @@
     "@fontsource/alegreya-sans": "5.3.1",
     "@fontsource/grenze-gotisch": "5.3.1",
     "@relate/relate-wasm": "1.6.0",
-    "d3-geo": "3.1.2",
     "graphology": "0.26.0",
     "sigma": "4.0.6",
     "topojson-client": "3.1.0",
@@ -24,7 +23,6 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "@types/d3-geo": "3.1.1",
     "@types/node": "26.6.11",
     "@types/topojson-client": "3.1.5",
     "graphology-types": "0.24.8",

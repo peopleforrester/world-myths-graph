@@ -68,3 +68,24 @@ when an open comment would lose its quoted text. Any edit made in the
 Doc since 2026-12-09 stays in the Doc's version history. This host has no
 `gog` login, so the write goes to a higher tier on netcup, and a later run reads
 the Doc back before `docs/drive-links.md` records the match.
+
+## 2026-12-30 · 2.2 · The atlas is a continent board of pantheon nodes (#20)
+
+The atlas drew every figure as a dot in a sunflower inside its roundel, on an
+Equal Earth map whose collision pushes left Zulu mid-ocean and buried labels in
+Europe (#5, defects 1, 2, 3, 6 and 10). It now draws one roundel per pantheon on
+a board that says it is not a map: the Americas, then Europe over Africa, then
+Asia over Oceania, each culture starting in its rough place within its continent.
+Collision keeps circles and labels apart. Springs pull pantheons that share
+figures together, so Greek and Roman sit side by side and their edge (92 shared
+figures) is the widest and crosses no other roundel. A real projection was
+rejected because fourteen cultures crowd Europe and the Near East; any
+projection that keeps their labels apart turns back into the near-map #5 faults.
+
+- One SVG line per pantheon pair, from the `ATLAS_PAIRS` statement, drawn under
+  the roundels with its width growing with the square root of the shared count.
+  The figure-level `ATLAS_LINKS` statement is gone; a selection draws its own links.
+- Figures stay in the sigma graph but are drawn only for a selection.
+- Roundel labels are Alegreya Sans Bold sized in graph units, so they scale with
+  the camera and the layout can keep them apart. Grenze Gotisch stays for titles.
+- `d3-geo` and `@types/d3-geo` were removed: the layout no longer projects.

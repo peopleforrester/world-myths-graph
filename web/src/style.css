@@ -1,5 +1,5 @@
 /* ABOUTME: The explorer's look: an underworld ground, painted roundels, blazing continent colors and gold. */
-/* ABOUTME: Grenze Gotisch for names and titles, Alegreya Sans for everything a reader operates. */
+/* ABOUTME: Grenze Gotisch for titles, Alegreya Sans for small labels and everything a reader operates. */
 
 :root {
   --ground: #1b0b24;
@@ -86,17 +86,23 @@ body.entered #splash { opacity: 0; visibility: hidden; }
   background: radial-gradient(circle, rgba(27,11,36,.15) 30%, rgba(27,11,36,.72) 100%);
 }
 .roundel.bare { background: radial-gradient(circle, rgba(255,201,74,.10), rgba(255,201,74,.02)); }
-body.entered .roundel { opacity: .9; scale: 1; }
+body.entered .roundel { opacity: 1; scale: 1; }
 .roundel.off { opacity: 0 !important; }
+/* Sized in step with the roundels (layout.ts LABEL_EM, LABEL_HEIGHT, LABEL_PAD, LABEL_DROP) so labels never collide. */
 .roundel-name {
-  position: absolute; left: 50%; bottom: -0.3em; translate: -50% 50%; z-index: 1;
-  padding: .05em .6em .15em;
-  font: 800 clamp(1rem, 1.3vw, 1.5rem)/1 var(--display);
+  position: absolute; left: 50%; top: 100%; translate: -50% calc(-50% + .35em); z-index: 1;
+  padding: .1em .55em .15em;
+  font: 700 var(--label, 14px)/1.15 var(--text);
   color: var(--bone); white-space: nowrap;
-  background: var(--ink); border: 2px solid var(--glow); border-radius: 999px;
+  background: var(--ink); border: .1em solid var(--glow); border-radius: 999px;
   box-shadow: 0 0 18px -2px var(--glow);
 }
-.roundel.small .roundel-name { font-size: .85rem; }
+/* One edge per pantheon pair, as wide as the figures they share; drawn under the roundels. */
+#pairs { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: 0; transition: opacity 900ms ease; }
+#pairs line { stroke: var(--gold); stroke-opacity: .55; stroke-linecap: round; }
+#pairs line.off { display: none; }
+body.pairs-on #pairs { opacity: 1; }
+body.focused #pairs, body.motif-on #pairs { opacity: .15; }
 body.focused .roundel, body.motif-on .roundel { filter: saturate(.4) brightness(.35); }
 body.motif-on .roundel.lit { filter: none; opacity: 1; box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--gold), 0 0 80px 4px var(--gold); }
 
