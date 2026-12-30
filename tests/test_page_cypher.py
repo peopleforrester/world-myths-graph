@@ -28,18 +28,23 @@ PARAMS = {
     "STORY_MOTIF": {"key": "flood"},
 }
 
+
+def node(*args, env=None):
+    """Run node in web/ and return its stdout; a failure shows node's stderr, such as a missing package."""
+    r = subprocess.run(["node", *args], check=False, cwd=WEB, capture_output=True, text=True,
+                       env={**__import__("os").environ, **(env or {})})
+    if r.returncode:
+        pytest.fail(f"node {' '.join(args[:1])} exited {r.returncode}:\n{r.stderr}")
+    return r.stdout
+
+
 @pytest.fixture(scope="module")
 def page_db(tmp_path_factory):
     if shutil.which("node") is None:
         pytest.fail("node is not installed; this test runs the page's TypeScript with Node 26")
-    if not (WEB / "node_modules").is_dir():
-        pytest.fail("web/node_modules is missing; run `npm ci` in web/ before pytest")
     out = tmp_path_factory.mktemp("snap") / "snapshot.json"
-    env = {"GRAPH": str(FIXTURE), "OUT": str(out)}
-    subprocess.run(["node", "scripts/build-snapshot.ts"], cwd=WEB, check=True,
-                   capture_output=True, env={**__import__("os").environ, **env})
-    st = json.loads(subprocess.run(["node", "--input-type=module", "-e", EXPORT], cwd=WEB,
-                                   check=True, capture_output=True, text=True).stdout)
+    node("scripts/build-snapshot.ts", env={"GRAPH": str(FIXTURE), "OUT": str(out)})
+    st = json.loads(node("--input-type=module", "-e", EXPORT))
     snap = json.loads(out.read_text())
     db = relate.Database(":memory:")
     for c in st["constraints"]:

@@ -99,6 +99,10 @@ fresh clone both of its tests errored with `ERR_MODULE_NOT_FOUND`. CI never
 showed it: its Python job deselects the file, and its web job runs it after
 `npm ci`. The Test command now starts with `(cd web && npm ci)`.
 `tests/test_agents_md.py` fails if a later edit puts `pytest` ahead of
-`npm ci` again, and the page-Cypher fixture fails with a message naming
-the missing install in place of the bare exit status. Its skip when `node`
-is absent is now a failure as well.
+`npm ci` again. Commit `be1d992` later removed `d3-geo` with the map
+projection, so the snapshot build imports no package today and the tests
+pass with no `web/node_modules`. The page-Cypher fixture does not require
+`web/node_modules` for that reason. When a node step fails, the test
+failure quotes node's stderr (`ERR_MODULE_NOT_FOUND` and the package name)
+in place of a bare exit status. Its skip when `node` is absent is now a
+failure as well.
