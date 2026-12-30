@@ -32,6 +32,8 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is no
 
 @pytest.fixture(scope="module")
 def page_db(tmp_path_factory):
+    if not (WEB / "node_modules").is_dir():
+        pytest.fail("web/node_modules is missing: run `npm ci` in web/ before these tests")
     out = tmp_path_factory.mktemp("snap") / "snapshot.json"
     env = {"GRAPH": str(ROOT / "tests" / "fixtures" / "graph.json"), "OUT": str(out)}
     subprocess.run(["node", "scripts/build-snapshot.ts"], cwd=WEB, check=True,
