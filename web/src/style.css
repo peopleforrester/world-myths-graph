@@ -327,9 +327,24 @@ body.entered #cypher { opacity: 1; }
 }
 #toast.show { translate: -50% 0; visibility: visible; }
 
+#cartouche-toggle { display: none; }
+
 @media (max-width: 900px) {
   #stage { left: 0; }
-  #cartouche { width: auto; right: 18px; top: auto; height: 46vh; }
+  /* On a phone the cartouche is a bottom sheet above its toggle, collapsed until the toggle opens it. */
+  #cartouche-toggle {
+    display: block; position: fixed; left: 50%; bottom: 16px; z-index: 11; translate: -50% 0;
+    padding: .55rem 1.4rem .65rem; border-radius: 999px;
+    background: var(--gold); color: var(--ink); border: 3px solid var(--ink);
+    box-shadow: 0 0 0 3px var(--gold), 0 0 28px rgba(255, 201, 74, .45);
+    font: 800 1.3rem/1 var(--display); white-space: nowrap;
+  }
+  #cartouche-toggle[aria-expanded=true] { background: var(--ink); color: var(--gold); }
+  #cartouche {
+    width: auto; left: 12px; right: 12px; top: auto; bottom: 74px; height: min(68vh, calc(100vh - 110px));
+    transition: opacity 250ms, translate 300ms, visibility 300ms;
+  }
+  body.entered #cartouche:not(.open) { opacity: 0; translate: 0 calc(100% + 80px); visibility: hidden; }
   #card { width: auto; left: 18px; top: 18px; bottom: auto; max-height: 50vh; }
   #cypher { display: none; }
 }

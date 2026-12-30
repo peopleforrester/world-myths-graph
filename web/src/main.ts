@@ -734,6 +734,13 @@ function wireUi() {
     placeNames(chain, 'path');
   });
   $('#cypher-toggle').onclick = () => $('#cypher').classList.toggle('open');
+  // On a phone the cartouche is a bottom sheet; the toggle opens and closes it over the atlas.
+  const sheetToggle = $<HTMLButtonElement>('#cartouche-toggle');
+  sheetToggle.onclick = () => {
+    const open = $('#cartouche').classList.toggle('open');
+    sheetToggle.setAttribute('aria-expanded', String(open));
+    sheetToggle.textContent = open ? 'Show the atlas' : 'Search and views';
+  };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearFocus(); });
 }
 
