@@ -1,4 +1,4 @@
-// ABOUTME: Pure layout for the atlas (one roundel per pantheon on a continent board), a pantheon's family and the bridges.
+// ABOUTME: Pure layout for the atlas (one roundel per pantheon on a continent board), a pantheon's family, the bridges and motifs.
 // ABOUTME: The build bakes atlas positions; the page lays out a family or the bridges itself and fits it with familyScale.
 
 export interface GraphFile {
@@ -669,5 +669,99 @@ export function layoutBridges(rows: BridgeRow[], culture: (home: string) => stri
   return nodes.map((n) => {
     const [x, y] = [round(n.x), round(n.y)];
     return { key: n.key, text: n.text, home: n.home, culture: n.culture, x, y, label: beingBox(x, y, n.text, n.culture) };
+  });
+}
+
+/** One name for a grouped canvas: a motif among the motifs, or a figure or telling among its culture's. */
+export interface TileInput {
+  key: string;
+  text: string;
+  sub: string;
+  group: string;
+  size: number;
+}
+
+/** A drawn tile: its name at `size` times NAME_EM over a smaller second line, in a box of layout units, y growing downward. */
+export interface Tile extends Named {
+  sub: string;
+  group: string;
+  size: number;
+}
+
+/** The box a tile takes, centered on its point: beingBox at `size` times the name em; style.css draws `.tile` to match. */
+export function tileBox(x: number, y: number, text: string, sub: string, size: number): Box {
+  const em = NAME_EM * size;
+  const w = (Math.max(labelWidthEm(text), CULTURE_EM * labelWidthEm(sub)) + LABEL_PAD) * em;
+  const h = BEING_HEIGHT * em;
+  return { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
+}
+
+/** Push apart any two tiles closer than NAME_GAP, or CULTURE_GAP when they belong to different groups. */
+function separateGroups(nodes: Tile[]): boolean {
+  let moved = false;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const push = boxPush(nodes[i].label, nodes[j].label, nodes[i].group === nodes[j].group ? NAME_GAP : CULTURE_GAP);
+      if (!push) continue;
+      move(nodes[i], -push[0] / 2, -push[1] / 2);
+      move(nodes[j], push[0] / 2, push[1] / 2);
+      moved = true;
+    }
+  }
+  return moved;
+}
+
+/**
+ * Lay out tiles in groups, as layoutBridges does without the links: a group's tiles start together on a golden
+ * spiral of groups, the heaviest group in the middle and the largest tile first, then each tile is pulled toward
+ * the middle of its group and every tile pushes the others off. Deterministic, and throws rather than overlap.
+ */
+export function layoutTiles(input: TileInput[]): Tile[] {
+  const weight = new Map<string, number>();
+  for (const t of input) weight.set(t.group, (weight.get(t.group) ?? 0) + t.size);
+  const groups = [...weight.keys()].sort((a, b) => weight.get(b)! - weight.get(a)! || a.localeCompare(b));
+  const order = [...input].sort((a, b) => b.size - a.size || a.key.localeCompare(b.key));
+  const placed = new Map<string, number>();
+  const nodes: Tile[] = order.map((t) => {
+    const g = groups.indexOf(t.group);
+    const [ar, at] = [220 * Math.sqrt(g), g * GOLDEN_ANGLE];
+    const i = placed.get(t.group) ?? 0;
+    placed.set(t.group, i + 1);
+    const r = 40 * Math.sqrt(i);
+    const x = 1.6 * ar * Math.cos(at) + 1.6 * r * Math.cos(i * GOLDEN_ANGLE);
+    const y = ar * Math.sin(at) + r * Math.sin(i * GOLDEN_ANGLE);
+    return { ...t, x, y, label: tileBox(x, y, t.text, t.sub, t.size) };
+  });
+  for (let it = 0; it < 500; it++) {
+    const middle = new Map<string, { x: number; y: number; n: number }>();
+    for (const n of nodes) {
+      const m = middle.get(n.group) ?? { x: 0, y: 0, n: 0 };
+      middle.set(n.group, { x: m.x + n.x, y: m.y + n.y, n: m.n + 1 });
+    }
+    for (const n of nodes) {
+      const m = middle.get(n.group)!;
+      move(n, (m.x / m.n - n.x) * CULTURE_PULL - n.x * 0.004, (m.y / m.n - n.y) * CULTURE_PULL - n.y * 0.006);
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const [a, b] = [nodes[i], nodes[j]];
+        const dx = b.x - a.x || 1;
+        const dy = b.y - a.y;
+        const d2 = Math.max(dx * dx + dy * dy, 100);
+        if (d2 > 400 * 400) continue;
+        const k = (a.group === b.group ? 3200 : 9600) / d2;
+        move(a, -dx * k / Math.sqrt(d2), -dy * k / Math.sqrt(d2));
+        move(b, dx * k / Math.sqrt(d2), dy * k / Math.sqrt(d2));
+      }
+    }
+    separateGroups(nodes);
+  }
+  for (let it = 0; it < 400 && separateGroups(nodes); it++);
+  const left = nameOverlaps(nodes.map((n) => ({ ...n, label: tileBox(n.x, n.y, n.text, n.sub, n.size) })));
+  if (left.length) throw new Error(`tiles layout left overlaps: ${left.map((p) => p.join('/')).join(', ')}`);
+  const round = (v: number) => Math.round(v * 10) / 10;
+  return nodes.map((n) => {
+    const [x, y] = [round(n.x), round(n.y)];
+    return { key: n.key, text: n.text, sub: n.sub, group: n.group, size: n.size, x, y, label: tileBox(x, y, n.text, n.sub, n.size) };
   });
 }

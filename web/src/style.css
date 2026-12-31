@@ -102,9 +102,8 @@ body.entered .roundel { opacity: 1; scale: 1; }
 #pairs line { stroke: var(--gold); stroke-opacity: .55; stroke-linecap: round; }
 #pairs line.off { display: none; }
 body.pairs-on #pairs { opacity: 1; }
-body.focused #pairs, body.motif-on #pairs { opacity: .15; }
-body.focused .roundel, body.motif-on .roundel { filter: saturate(.4) brightness(.35); }
-body.motif-on .roundel.lit { filter: none; opacity: 1; box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--gold), 0 0 80px 4px var(--gold); }
+body.focused #pairs { opacity: .15; }
+body.focused .roundel { filter: saturate(.4) brightness(.35); }
 
 /* ---------- A pantheon's family ---------- */
 #family { position: absolute; inset: 0; display: none; }
@@ -146,6 +145,22 @@ body.bridges #atlas, body.bridges #roundels { visibility: hidden; }
 #bridge-view .being.on { box-shadow: 0 0 0 .2em var(--gold), 0 0 30px var(--gold); z-index: 1; }
 #bridge-links line.on { stroke-width: 5; stroke-opacity: 1; }
 .bridges .bridge[aria-pressed=true] .chip { background: var(--c); color: var(--ink); }
+/* ---------- The motifs ---------- */
+#motif-view { position: absolute; inset: 0; display: none; }
+body.motifs #motif-view { display: block; }
+body.motifs #atlas, body.motifs #roundels { visibility: hidden; }
+/* Sized in step with the tiles layout (layout.ts tileBox: NAME_EM times the tile's size, BEING_HEIGHT, CULTURE_EM, LABEL_PAD). */
+.tile {
+  position: absolute; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font: 700 calc(var(--name, 14px) * var(--k, 1))/1 var(--text);
+  color: var(--bone); white-space: nowrap;
+  background: var(--ink); border: .1em solid var(--glow); border-radius: .6em;
+  box-shadow: 0 0 14px -4px var(--glow);
+}
+.tile small { font: 400 .72em/1.15 var(--text); color: var(--bone-dim); margin-top: .12em; }
+button.tile:hover, button.tile:focus-visible { background: var(--glow); color: var(--ink); }
+button.tile:hover small, button.tile:focus-visible small { color: var(--ink); }
 .back {
   padding: .25rem .8rem; border-radius: 999px; font-weight: 700;
   background: none; border: 2px solid var(--gold); color: var(--gold);

@@ -1,4 +1,4 @@
-// ABOUTME: The explorer page: splash, the painted atlas of pantheons, a pantheon's family tree, the bridges and the card.
+// ABOUTME: The explorer page: splash, the painted atlas of pantheons, a pantheon's family tree, the bridges, the motifs and the card.
 // ABOUTME: Every figure, link and list on screen comes from Cypher run by Relate inside this page.
 import '@fontsource/grenze-gotisch/600.css';
 import '@fontsource/grenze-gotisch/800.css';
@@ -13,8 +13,8 @@ import { pathCurved, pathLine } from 'sigma/rendering';
 import { CONTINENT_COLOR, GOLD, nodeSize } from './palette.ts';
 import { Engine, type Envelope } from './engine.ts';
 import {
-  atlasBounds, FAMILY_LIMIT, familyBounds, familyScale, kinLinks, labelBox, LABEL_EM, layoutBridges, layoutFamily, NAME_EM,
-  pairWidths, type BridgeRow, type Kin, type Named, type Pair, type Roundel,
+  atlasBounds, FAMILY_LIMIT, familyBounds, familyScale, kinLinks, labelBox, LABEL_EM, layoutBridges, layoutFamily, layoutTiles,
+  NAME_EM, pairWidths, type BridgeRow, type Kin, type Named, type Pair, type Roundel, type TileInput,
 } from './layout.ts';
 import * as Q from './queries.ts';
 
@@ -402,9 +402,8 @@ async function switchView(change: Change) {
     const mode = 'mode' in change ? change.mode : null;
     document.querySelectorAll('.view').forEach((v) =>
       v.setAttribute('aria-pressed', String(v.getAttribute('data-view') === mode)));
-    highlightRoundels(null);
     setFocus(null);
-    document.body.classList.remove('family', 'bridges');
+    document.body.classList.remove('family', 'bridges', 'motifs');
     base = 'mode' in change ? await modes[change.mode]() : await showPantheon(change.pantheon);
   } else {
     const shown = await change.pick();
@@ -468,40 +467,77 @@ function focusBridge(a: string, b: string) {
   }
 }
 
+// The Motifs canvas draws every motif sized by its weight; a pick redraws it with that motif's figures or
+// tellings, each grouped with the others of its culture.
 async function showMotifs(): Promise<Shown> {
   const run = await engine.query(Q.MOTIFS);
   const rows = run.rows;
+  const most = Math.max(1, ...rows.map((m) => Number(m.weight)));
+  drawTiles('', rows.map((m) => ({
+    key: String(m.key), text: String(m.name), group: String(m.type),
+    sub: m.type === 'story' ? `${m.weight} tellings` : `${m.weight} figures in ${m.cultures} cultures`,
+    size: 0.8 + 0.8 * Math.sqrt(Number(m.weight) / most),
+  })), (t) => {
+    const b = document.createElement('button');
+    b.dataset.motif = t.key;
+    b.dataset.type = t.group;
+    return b;
+  });
   $('#panel').innerHTML = `<h2>Motifs</h2><p class="lede">Roles and stories that recur across the world. Pick one to see who carries it in every culture.</p>
-    <div class="motifs">${rows.map((m) => `<button class="motif-btn" data-motif="${esc(m.key)}" data-type="${esc(m.type)}"><b>${esc(m.name)}</b><span>${esc(m.weight)} ${m.type === 'story' ? 'tellings' : 'figures'}</span></button>`).join('')}</div>
+    <div class="motifs">${rows.map((m) => `<button class="motif-btn" data-motif="${esc(m.key)}" data-type="${esc(m.type)}" aria-pressed="false"><b>${esc(m.name)}</b><span>${esc(m.weight)} ${m.type === 'story' ? 'tellings' : 'figures'}</span></button>`).join('')}</div>
     <div id="motif-result"></div>`;
   return { statements: [Q.MOTIFS], runs: [run] };
 }
 
 async function showMotif(key: string, type: string): Promise<Shown> {
-  const out = document.querySelector<HTMLElement>('#motif-result');
+  document.querySelectorAll('.motif-btn').forEach((m) => m.setAttribute('aria-pressed', String(m.getAttribute('data-motif') === key)));
+  const out = $('#motif-result');
+  const figureTile = (t: TileInput) => {
+    const b = document.createElement('button');
+    b.onclick = () => void switchView({ card: t.key });
+    return b;
+  };
   if (type === 'story') {
     const run = await engine.query(Q.STORY_MOTIF, { key });
     const rows = run.rows;
-    const figs = rows.flatMap((r) => (r.figures as Row[]).map((f) => String(f.key)));
-    const cultures = new Set(rows.map((r) => String(r.culture)));
-    highlightRoundels(cultures);
-    setFocus(figs);
-    if (out) out.innerHTML = `<ol class="tellings">${rows.map((r) => `<li><b>${esc(r.cultureName)}</b> ${esc(r.name)} ${(r.figures as Row[]).map((f) => chip({ ...f, home: r.culture })).join('')}</li>`).join('')}</ol>`;
-    flyTo(figs.length ? figs : []);
+    drawTiles(key, rows.map((r) => ({
+      key: String(r.story), text: String(r.name), sub: String(r.cultureName), group: String(r.culture), size: 1,
+    })), () => document.createElement('div'));
+    out.innerHTML = `<ol class="tellings">${rows.map((r) => `<li data-story="${esc(r.story)}" data-culture="${esc(r.culture)}"><b>${esc(r.cultureName)}</b> <span class="telling">${esc(r.name)}</span> ${(r.figures as Row[]).map((f) => chip({ ...f, home: r.culture })).join('')}</li>`).join('')}</ol>`;
     return { statements: [Q.STORY_MOTIF], params: { key }, runs: [run] };
   } else {
     const run = await engine.query(Q.ROLE_MOTIF, { key });
     const rows = run.rows;
     const byHome = new Map<string, Row[]>();
     for (const r of rows) byHome.set(String(r.home), [...(byHome.get(String(r.home)) ?? []), r]);
-    highlightRoundels(new Set(byHome.keys()));
-    // Name one figure per culture, the best known, so a crowded continent stays legible.
-    const leaders = [...byHome.values()].map((list) => String(list.reduce((a, b) => (Number(b.fame) > Number(a.fame) ? b : a)).key));
-    setFocus(rows.map((r) => String(r.key)), [], leaders);
-    if (out) out.innerHTML = `<ol class="tellings">${[...byHome].map(([h, fs]) => `<li><b>${esc(pantheons.get(h)?.name ?? h)}</b> ${fs.slice(0, 6).map(chip).join('')}</li>`).join('')}</ol>`;
-    flyTo(rows.map((r) => String(r.key)));
+    drawTiles(key, rows.map((r) => ({
+      key: String(r.key), text: String(r.name), sub: pantheons.get(String(r.home))?.name ?? String(r.home),
+      group: String(r.home), size: 1,
+    })), figureTile);
+    out.innerHTML = `<ol class="tellings">${[...byHome].map(([h, fs]) => `<li data-culture="${esc(h)}"><b>${esc(pantheons.get(h)?.name ?? h)}</b> ${fs.slice(0, 6).map(chip).join('')}</li>`).join('')}</ol>`;
     return { statements: [Q.ROLE_MOTIF], params: { key }, runs: [run] };
   }
+}
+
+/** Redraw the Motifs canvas with these tiles, each an element from `make` holding its name over its second line. */
+function drawTiles(motif: string, input: TileInput[], make: (t: TileInput) => HTMLElement) {
+  const layer = $('#motif-view');
+  layer.dataset.motif = motif;
+  layer.querySelectorAll('.tile').forEach((el) => el.remove());
+  const names = input.length ? layoutTiles(input) : [];
+  for (const t of names) {
+    const el = make(t);
+    el.classList.add('tile');
+    el.dataset.key = t.key;
+    el.dataset.group = t.group;
+    el.style.setProperty('--k', String(t.size));
+    el.style.setProperty('--glow', CONTINENT_COLOR[continentOf.get(t.group) ?? ''] ?? GOLD);
+    el.innerHTML = `<span class="tile-name">${esc(t.text)}</span><small>${esc(t.sub)}</small>`;
+    layer.appendChild(el);
+  }
+  motifs = { layer, names, links: [] };
+  document.body.classList.add('motifs');
+  placeNames(motifs, 'motifs');
 }
 
 // ---------- Name views: a pantheon's family and the bridges ----------
@@ -509,6 +545,7 @@ async function showMotif(key: string, type: string): Promise<Shown> {
 interface NameView { layer: HTMLElement; names: Named[]; links: SVGLineElement[] }
 let family: NameView | null = null;
 let bridges: NameView | null = null;
+let motifs: NameView | null = null;
 
 async function showPantheon(key: string): Promise<Shown> {
   const params = { key };
@@ -564,7 +601,7 @@ function placeNames(view: NameView | null, shown: string) {
   const oy = layer.clientHeight / 2 - s * (b.y[0] + b.y[1]) / 2;
   layer.style.setProperty('--name', `${(NAME_EM * s).toFixed(2)}px`);
   const at = new Map(view.names.map((n) => [n.key, n]));
-  for (const el of layer.querySelectorAll<HTMLElement>(':scope > button[data-key]')) {
+  for (const el of layer.querySelectorAll<HTMLElement>(':scope > [data-key]')) {
     const n = at.get(el.dataset.key!)!;
     el.style.left = `${ox + s * n.label.x0}px`;
     el.style.top = `${oy + s * n.label.y0}px`;
@@ -579,13 +616,6 @@ function placeNames(view: NameView | null, shown: string) {
     el.setAttribute('x2', (ox + s * z.x).toFixed(1));
     el.setAttribute('y2', (oy + s * z.y).toFixed(1));
   }
-}
-
-function highlightRoundels(keys: Set<string> | null) {
-  for (const el of document.querySelectorAll<HTMLElement>('.roundel')) {
-    el.classList.toggle('lit', !!keys && keys.has(el.dataset.key!));
-  }
-  document.body.classList.toggle('motif-on', !!keys);
 }
 
 function showPath(): Shown {
@@ -640,8 +670,7 @@ function wireUi() {
     if (t.dataset.motif) {
       const key = t.dataset.motif;
       const type = t.dataset.type ?? 'role';
-      if (t.classList.contains('motif-btn')) {
-        document.querySelectorAll('.motif-btn').forEach((m) => m.setAttribute('aria-pressed', String(m === t)));
+      if (t.classList.contains('motif-btn') || t.closest('#motif-view')) {
         void switchView({ pick: () => showMotif(key, type) });
       } else {
         void switchView({ mode: 'motifs' }).then(() => switchView({ pick: () => showMotif(key, type) }));
@@ -654,6 +683,7 @@ function wireUi() {
   window.addEventListener('resize', () => {
     placeNames(family, 'family');
     placeNames(bridges, 'bridges');
+    placeNames(motifs, 'motifs');
   });
   $('#cypher-toggle').onclick = () => $('#cypher').classList.toggle('open');
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearFocus(); });

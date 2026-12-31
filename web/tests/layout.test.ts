@@ -1,11 +1,12 @@
 // ABOUTME: Tests the atlas layout on the full data/graph.json: roundels and labels never overlap and fit the load view.
-// ABOUTME: Also covers pair counting, edge widths, the selection sunflower, each pantheon's family and the bridges.
+// ABOUTME: Also covers pair counting, edge widths, the selection sunflower, each pantheon's family, the bridges and the motifs.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   atlasBounds, beingBox, FAMILY_LIMIT, familyBounds, familyScale, homes, kinLinks, LABEL_DROP, LABEL_EM, labelBox,
-  layoutAtlas, layoutBridges, layoutFamily, NAME_EM, NAME_MIN_PX, nameBox, pairs, pairWidths, places, PAIR_MIN, RING,
-  roundelRadius, segmentDistance, sunflower, type BridgeRow, type Box, type Circle, type GraphFile, type Kin, type Roundel,
+  layoutAtlas, layoutBridges, layoutFamily, layoutTiles, NAME_EM, NAME_MIN_PX, nameBox, pairs, pairWidths, places, PAIR_MIN,
+  RING, roundelRadius, segmentDistance, sunflower, tileBox, type BridgeRow, type Box, type Circle, type GraphFile, type Kin,
+  type Roundel, type Tile, type TileInput,
 } from '../src/layout.ts';
 
 const graph = JSON.parse(readFileSync(new URL('../../data/graph.json', import.meta.url), 'utf8')) as GraphFile;
@@ -322,5 +323,83 @@ describe('layoutBridges', () => {
 
   it('gives the same drawing for the same rows', () => {
     expect(layoutBridges(rows, culture)).toEqual(drawn);
+  });
+});
+
+describe('layoutTiles', () => {
+  const props = new Map(graph.nodes.map((n) => [n.key, n.props]));
+  const cultureName = (key: string) => String(props.get(key)?.name ?? key);
+  const motifs = graph.nodes.filter((n) => n.label === 'Motif');
+  const weight = (m: string) => graph.rels.filter((r) => (r.type === 'EMBODIES' || r.type === 'HAS_MOTIF') && r.end === m).length;
+  const most = Math.max(...motifs.map((m) => weight(m.key)));
+  const overview: TileInput[] = motifs.map((m) => ({
+    key: m.key, text: String(m.props.name), sub: `${weight(m.key)}`, group: String(m.props.type),
+    size: 0.8 + 0.8 * Math.sqrt(weight(m.key) / most),
+  }));
+  const war: TileInput[] = graph.rels.filter((r) => r.type === 'EMBODIES' && r.end === 'war').map((r) => ({
+    key: r.start, text: String(props.get(r.start)!.name), sub: cultureName(home.get(r.start)!), group: home.get(r.start)!, size: 1,
+  }));
+  const toldIn = new Map(graph.rels.filter((r) => r.type === 'TOLD_IN').map((r) => [r.start, r.end]));
+  const flood: TileInput[] = graph.rels.filter((r) => r.type === 'HAS_MOTIF' && r.end === 'flood').map((r) => ({
+    key: r.start, text: String(props.get(r.start)!.name), sub: cultureName(toldIn.get(r.start)!), group: toldIn.get(r.start)!, size: 1,
+  }));
+  const fits = (drawn: Tile[]) => {
+    const scale = familyScale(familyBounds(drawn), CANVAS.w, CANVAS.h, CANVAS.pad);
+    return NAME_EM * scale * Math.min(...drawn.map((t) => t.size));
+  };
+  const apart = (drawn: Tile[]) => {
+    for (let i = 0; i < drawn.length; i++) {
+      const t = drawn[i];
+      expect(t.label).toEqual(tileBox(t.x, t.y, t.text, t.sub, t.size));
+      for (let j = i + 1; j < drawn.length; j++) {
+        expect(boxesMeet(t.label, drawn[j].label), `${t.text} and ${drawn[j].text}`).toBe(false);
+      }
+    }
+  };
+
+  it('draws every motif once, a heavier motif in a larger box, apart and readable on the 1440x900 canvas', () => {
+    const drawn = layoutTiles(overview);
+    expect(drawn.map((t) => t.key).sort()).toEqual(motifs.map((m) => m.key).sort());
+    apart(drawn);
+    const at = new Map(drawn.map((t) => [t.key, t]));
+    const height = (k: string) => at.get(k)!.label.y1 - at.get(k)!.label.y0;
+    expect(weight('war')).toBeGreaterThan(weight('rising'));
+    expect(height('war')).toBeGreaterThan(height('rising'));
+    expect(fits(drawn)).toBeGreaterThanOrEqual(NAME_MIN_PX);
+  });
+
+  it('sizes a tile box with its name or its second line, whichever is wider, times its size', () => {
+    expect(tileBox(0, 0, 'Zeus', 'Greek', 1)).toEqual(beingBox(0, 0, 'Zeus', 'Greek'));
+    const big = tileBox(0, 0, 'Zeus', 'Greek', 1.5);
+    const one = tileBox(0, 0, 'Zeus', 'Greek', 1);
+    expect(big.x1 - big.x0).toBeCloseTo(1.5 * (one.x1 - one.x0));
+    expect(big.y1 - big.y0).toBeCloseTo(1.5 * (one.y1 - one.y0));
+  });
+
+  it('draws every flood telling once with its culture, apart and readable', () => {
+    expect(flood).toHaveLength(7);
+    const drawn = layoutTiles(flood);
+    expect(drawn.map((t) => [t.key, t.text, t.group]).sort()).toEqual(flood.map((t) => [t.key, t.text, t.group]).sort());
+    apart(drawn);
+    expect(fits(drawn)).toBeGreaterThanOrEqual(NAME_MIN_PX);
+  });
+
+  it('keeps a culture together among the war figures: most sit nearer the middle of their own culture', () => {
+    const drawn = layoutTiles(war);
+    expect(drawn).toHaveLength(war.length);
+    apart(drawn);
+    expect(fits(drawn)).toBeGreaterThanOrEqual(NAME_MIN_PX);
+    const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+    const middle = new Map<string, { x: number; y: number }>();
+    for (const g of new Set(drawn.map((t) => t.group))) {
+      const own = drawn.filter((t) => t.group === g);
+      middle.set(g, { x: own.reduce((s, t) => s + t.x, 0) / own.length, y: own.reduce((s, t) => s + t.y, 0) / own.length });
+    }
+    const nearest = drawn.filter((t) => [...middle].every(([g, m]) => g === t.group || dist(t, middle.get(t.group)!) <= dist(t, m)));
+    expect(nearest.length / drawn.length).toBeGreaterThan(0.8);
+  });
+
+  it('gives the same drawing for the same tiles', () => {
+    expect(layoutTiles(war)).toEqual(layoutTiles(war));
   });
 });
