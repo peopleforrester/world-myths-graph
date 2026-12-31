@@ -160,3 +160,19 @@ rightmost names under it (Selene and Nemesis in the Greek family at 1440x900).
 - On a phone the card lies across the top of the stage, so no width is reserved.
 - Names may fall under 12 px while the card is open, since the stage left of it
   is about 600 px wide at 1440x900.
+
+## 2026-12-31 · 2.2 · The Greek family stays at 12 px beside the open card (#31)
+
+The #29 entry put the stage left of the card at about 600 px wide at 1440x900.
+In Chrome it is 692 px: the card is 380 px wide, border included, and sits
+18 px from the right edge. Fitted to that width, the Greek family draws its names
+at 12.2 px with Zeus's card open, so no layout or card change was needed for it.
+The pantheon test now asserts every Greek name is 12 px or larger and clear of
+the card while it is open.
+
+- The names clear 12 px by 0.2 px. The layout and snapshot are deterministic,
+  so the test catches any drift that pushes the Greek names under 12 px.
+- Larger families still shrink under 12 px beside the card on the same window:
+  Norse to about 9.1 px, Chinese to 9.4 px, Aztec to 9.8 px, Roman to 11.0 px.
+  That needs a taller layout for the narrower stage or a narrower card, and is
+  left to its own issue.

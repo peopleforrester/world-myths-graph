@@ -1,5 +1,5 @@
 // ABOUTME: End-to-end test of a pantheon's family view at 1440x900 in Chrome, opened by clicking its atlas roundel.
-// ABOUTME: Checks only that pantheon's members are drawn, readable sans-serif and apart, and a name opens its card clear of them.
+// ABOUTME: Checks only that pantheon's members are drawn, readable sans-serif and apart, and a name opens its card clear of them, still readable.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
@@ -92,11 +92,14 @@ test('clicking the Greek roundel draws the Greek family, readable, and a name op
     return {
       card: rect(document.querySelector('#card')!),
       stage: rect(document.querySelector('#family')!),
-      names: [...document.querySelectorAll<HTMLElement>('.family-name')].map((el) => ({ text: el.textContent!, ...rect(el) })),
+      names: [...document.querySelectorAll<HTMLElement>('.family-name')].map((el) => ({
+        text: el.textContent!, size: parseFloat(getComputedStyle(el).fontSize), ...rect(el),
+      })),
     };
   });
   expect(beside.names.length).toBe(seen.names.length);
   for (const n of beside.names) {
+    expect(n.size, `${n.text} at 12 px or more beside the card`).toBeGreaterThanOrEqual(12);
     expect(rectsMeet(n, beside.card), `${n.text} clear of the card`).toBe(false);
     expect(n.left >= beside.stage.left && n.top >= beside.stage.top && n.bottom <= beside.stage.bottom,
       `${n.text} inside the stage`).toBe(true);
