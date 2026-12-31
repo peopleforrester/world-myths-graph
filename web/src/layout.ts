@@ -1,5 +1,5 @@
-// ABOUTME: Pure layout for the atlas (one roundel per pantheon on a continent board) and a pantheon's family view.
-// ABOUTME: The build bakes atlas positions; the page lays out a family itself and fits it with familyScale.
+// ABOUTME: Pure layout for the atlas (one roundel per pantheon on a continent board), a pantheon's family and the bridges.
+// ABOUTME: The build bakes atlas positions; the page lays out a family or the bridges itself and fits it with familyScale.
 
 export interface GraphFile {
   nodes: { label: string; key: string; props: Record<string, unknown> }[];
@@ -537,6 +537,21 @@ function separateNames(nodes: Named[]): boolean {
   return moved;
 }
 
+/** Push apart any two bridged names closer than NAME_GAP, or CULTURE_GAP when they belong to different cultures. */
+function separateCultures(nodes: Being[]): boolean {
+  let moved = false;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const push = boxPush(nodes[i].label, nodes[j].label, nodes[i].home === nodes[j].home ? NAME_GAP : CULTURE_GAP);
+      if (!push) continue;
+      move(nodes[i], -push[0] / 2, -push[1] / 2);
+      move(nodes[j], push[0] / 2, push[1] / 2);
+      moved = true;
+    }
+  }
+  return moved;
+}
+
 /** The box around every name of a family. */
 export function familyBounds(names: Named[]): Bounds {
   const xs = names.flatMap((n) => [n.label.x0, n.label.x1]);
@@ -549,4 +564,110 @@ export function familyScale(b: Bounds, width: number, height: number, pad: numbe
   const w = Math.max(b.x[1] - b.x[0], 1);
   const h = Math.max(b.y[1] - b.y[0], 1);
   return Math.min(FAMILY_MAX_SCALE, (width - 2 * pad) / w, (height - 2 * pad) / h);
+}
+
+/** One row of the BRIDGES statement: a figure and the figure another culture tells as the same being. */
+export interface BridgeRow {
+  a: string;
+  aName: string;
+  aHome: string;
+  b: string;
+  bName: string;
+  bHome: string;
+}
+
+/** A bridged figure on the Bridges canvas: its name over its culture's, in a box of layout units, y growing downward. */
+export interface Being extends Named {
+  home: string;
+  culture: string;
+}
+
+/** The culture line under a bridged name, in ems of the name; style.css draws `.being small` to match. */
+export const CULTURE_EM = 0.72;
+/** A bridged name's box height in ems: the name, the culture line under it, and padding. */
+export const BEING_HEIGHT = 2.3;
+/** Edge length a bridge settles toward, and the pull of each figure toward the middle of its culture. */
+const BRIDGE_REST = 150;
+const CULTURE_PULL = 0.15;
+/** Clear space between two names of different cultures, wider than NAME_GAP so each culture reads as one group. */
+const CULTURE_GAP = 26;
+
+/** The box a bridged name takes, centered on its point; wide enough for the name or its culture, whichever is longer. */
+export function beingBox(x: number, y: number, name: string, culture: string): Box {
+  const w = (Math.max(labelWidthEm(name), CULTURE_EM * labelWidthEm(culture)) + LABEL_PAD) * NAME_EM;
+  const h = BEING_HEIGHT * NAME_EM;
+  return { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
+}
+
+/**
+ * Lay out the figures of the BRIDGES rows, each once however many bridges it has: a culture's figures start
+ * together on a golden spiral of cultures, the most bridged culture in the middle, then each bridge pulls its two
+ * figures toward one another, each figure is pulled toward the middle of its own culture, and every name pushes
+ * the others off. `culture` names a figure's home. Deterministic, and throws rather than return overlapping names.
+ */
+export function layoutBridges(rows: BridgeRow[], culture: (home: string) => string): Being[] {
+  const beings = new Map<string, { key: string; text: string; home: string; links: number }>();
+  for (const r of rows) {
+    for (const [key, text, home] of [[r.a, r.aName, r.aHome], [r.b, r.bName, r.bHome]]) {
+      const b = beings.get(key) ?? { key, text, home, links: 0 };
+      b.links++;
+      beings.set(key, b);
+    }
+  }
+  const weight = new Map<string, number>();
+  for (const b of beings.values()) weight.set(b.home, (weight.get(b.home) ?? 0) + b.links);
+  const homes = [...weight.keys()].sort((a, b) => weight.get(b)! - weight.get(a)! || a.localeCompare(b));
+  const order = [...beings.values()].sort((a, b) => b.links - a.links || a.key.localeCompare(b.key));
+  const placed = new Map<string, number>();
+  const nodes: Being[] = order.map((b) => {
+    const h = homes.indexOf(b.home);
+    const [ar, at] = [220 * Math.sqrt(h), h * GOLDEN_ANGLE];
+    const i = placed.get(b.home) ?? 0;
+    placed.set(b.home, i + 1);
+    const r = 40 * Math.sqrt(i);
+    const x = 1.6 * ar * Math.cos(at) + 1.6 * r * Math.cos(i * GOLDEN_ANGLE);
+    const y = ar * Math.sin(at) + r * Math.sin(i * GOLDEN_ANGLE);
+    const c = culture(b.home);
+    return { key: b.key, text: b.text, home: b.home, culture: c, x, y, label: beingBox(x, y, b.text, c) };
+  });
+  const at = new Map(nodes.map((n) => [n.key, n]));
+  const links = rows.map((r) => [at.get(r.a)!, at.get(r.b)!] as const);
+  for (let it = 0; it < 500; it++) {
+    const middle = new Map<string, { x: number; y: number; n: number }>();
+    for (const n of nodes) {
+      const m = middle.get(n.home) ?? { x: 0, y: 0, n: 0 };
+      middle.set(n.home, { x: m.x + n.x, y: m.y + n.y, n: m.n + 1 });
+    }
+    for (const n of nodes) {
+      const m = middle.get(n.home)!;
+      move(n, (m.x / m.n - n.x) * CULTURE_PULL - n.x * 0.004, (m.y / m.n - n.y) * CULTURE_PULL - n.y * 0.006);
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const [a, b] = [nodes[i], nodes[j]];
+        const dx = b.x - a.x || 1;
+        const dy = b.y - a.y;
+        const d2 = Math.max(dx * dx + dy * dy, 100);
+        if (d2 > 400 * 400) continue;
+        const k = (a.home === b.home ? 3200 : 9600) / d2;
+        move(a, -dx * k / Math.sqrt(d2), -dy * k / Math.sqrt(d2));
+        move(b, dx * k / Math.sqrt(d2), dy * k / Math.sqrt(d2));
+      }
+    }
+    for (const [a, b] of links) {
+      const d = Math.max(Math.hypot(b.x - a.x, b.y - a.y), 1);
+      const k = 0.01 * (d - BRIDGE_REST) / d;
+      move(a, (b.x - a.x) * k, (b.y - a.y) * k);
+      move(b, (a.x - b.x) * k, (a.y - b.y) * k);
+    }
+    separateCultures(nodes);
+  }
+  for (let it = 0; it < 400 && separateCultures(nodes); it++);
+  const left = nameOverlaps(nodes.map((n) => ({ ...n, label: beingBox(n.x, n.y, n.text, n.culture) })));
+  if (left.length) throw new Error(`bridges layout left overlaps: ${left.map((p) => p.join('/')).join(', ')}`);
+  const round = (v: number) => Math.round(v * 10) / 10;
+  return nodes.map((n) => {
+    const [x, y] = [round(n.x), round(n.y)];
+    return { key: n.key, text: n.text, home: n.home, culture: n.culture, x, y, label: beingBox(x, y, n.text, n.culture) };
+  });
 }

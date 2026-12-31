@@ -128,3 +128,22 @@ where 1,890 figures are homed Greek).
   an error on any overlap of two names.
 - The roundels stay under the sigma canvas, so a roundel click is found on
   sigma's `clickStage` by hit-testing the roundel's circle and label.
+
+## 2026-12-30 · 2.2 · Bridges draws its own canvas of the bridged figures (#22)
+
+Bridges mode left the atlas on screen until a pair was picked, then drew the
+pair as figure dots over the roundels (#5, defect 4). Switching to Bridges now
+hides the atlas and its roundels and draws only the figures in the `BRIDGES`
+rows, with one gold line per row. Picking a pair in the list lights its two
+names and its line and dims the rest; it no longer moves the atlas camera.
+
+- A figure in several bridges is drawn once: Zeus is in ten of the sixty rows,
+  so one box per row end would repeat him ten times.
+- Each name carries its culture on a second line, so a pair reads as one being
+  in two cultures. Names of one culture are pulled together and kept further
+  from other cultures' names than from their own, so Greek and Roman read as
+  two groups side by side.
+- `layoutBridges` in `web/src/layout.ts` is a pure force layout with box
+  collision, like the family layout, and throws on any overlap. The page fits it
+  with the family view's fitting code (`placeNames`), so both views keep names at
+  12 px or more on a 1440x900 window.

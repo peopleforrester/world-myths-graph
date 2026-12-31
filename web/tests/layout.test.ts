@@ -1,11 +1,11 @@
 // ABOUTME: Tests the atlas layout on the full data/graph.json: roundels and labels never overlap and fit the load view.
-// ABOUTME: Also covers pair counting, edge widths, the selection sunflower and each pantheon's family layout.
+// ABOUTME: Also covers pair counting, edge widths, the selection sunflower, each pantheon's family and the bridges.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  atlasBounds, FAMILY_LIMIT, familyBounds, familyScale, homes, kinLinks, LABEL_DROP, LABEL_EM, labelBox, layoutAtlas,
-  layoutFamily, NAME_EM, NAME_MIN_PX, nameBox, pairs, pairWidths, places, PAIR_MIN, RING, roundelRadius,
-  segmentDistance, sunflower, type Box, type Circle, type GraphFile, type Kin, type Roundel,
+  atlasBounds, beingBox, FAMILY_LIMIT, familyBounds, familyScale, homes, kinLinks, LABEL_DROP, LABEL_EM, labelBox,
+  layoutAtlas, layoutBridges, layoutFamily, NAME_EM, NAME_MIN_PX, nameBox, pairs, pairWidths, places, PAIR_MIN, RING,
+  roundelRadius, segmentDistance, sunflower, type BridgeRow, type Box, type Circle, type GraphFile, type Kin, type Roundel,
 } from '../src/layout.ts';
 
 const graph = JSON.parse(readFileSync(new URL('../../data/graph.json', import.meta.url), 'utf8')) as GraphFile;
@@ -253,5 +253,74 @@ describe('kinLinks', () => {
       { s: 'zeus', e: 'hermes', rel: 'PARENT_OF' },
       { s: 'zeus', e: 'hera', rel: 'SPOUSE_OF' },
     ]);
+  });
+});
+
+/** The rows the BRIDGES statement returns: cross SAME_FIGURE_AS edges, the best known pairs first, sixty of them. */
+function bridgeRows(): BridgeRow[] {
+  const fig = new Map(graph.nodes.filter((n) => n.label === 'Figure').map((n) => [n.key, n.props]));
+  const fame = (k: string) => Number(fig.get(k)!.sitelinks ?? 0);
+  return graph.rels
+    .filter((r) => r.type === 'SAME_FIGURE_AS' && r.props.cross)
+    .sort((x, y) => fame(y.start) + fame(y.end) - fame(x.start) - fame(x.end))
+    .slice(0, 60)
+    .map((r) => ({
+      a: r.start, aName: String(fig.get(r.start)!.name), aHome: String(fig.get(r.start)!.home),
+      b: r.end, bName: String(fig.get(r.end)!.name), bHome: String(fig.get(r.end)!.home),
+    }));
+}
+
+describe('layoutBridges', () => {
+  const rows = bridgeRows();
+  const cultureName = new Map(graph.nodes.filter((n) => n.label === 'Culture').map((n) => [n.key, String(n.props.name)]));
+  const culture = (home: string) => cultureName.get(home) ?? home;
+  const drawn = layoutBridges(rows, culture);
+  const at = new Map(drawn.map((n) => [n.key, n]));
+  const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  it('draws every bridged figure once, with its culture, and no other figure', () => {
+    expect(rows).toHaveLength(60);
+    const keys = new Set(rows.flatMap((r) => [r.a, r.b]));
+    expect(drawn.map((n) => n.key).sort()).toEqual([...keys].sort());
+    expect(at.get('Q34201')).toMatchObject({ text: 'Zeus', home: 'greek', culture: culture('greek') });
+    expect(at.get('Q4649')).toMatchObject({ text: 'Jupiter', home: 'roman' });
+  });
+
+  it('keeps every name box apart, each wide enough for its name and its culture', () => {
+    for (let i = 0; i < drawn.length; i++) {
+      expect(drawn[i].label).toEqual(beingBox(drawn[i].x, drawn[i].y, drawn[i].text, drawn[i].culture));
+      for (let j = i + 1; j < drawn.length; j++) {
+        expect(boxesMeet(drawn[i].label, drawn[j].label), `${drawn[i].text} and ${drawn[j].text}`).toBe(false);
+      }
+    }
+    const wide = beingBox(0, 0, 'Io', 'Aboriginal Australian');
+    expect(wide.x1 - wide.x0).toBeGreaterThan(nameBox(0, 0, 'Io').x1 - nameBox(0, 0, 'Io').x0);
+  });
+
+  it('fits the 1440x900 canvas with names at 12 px or more', () => {
+    const scale = familyScale(familyBounds(drawn), CANVAS.w, CANVAS.h, CANVAS.pad);
+    expect(NAME_EM * scale).toBeGreaterThanOrEqual(NAME_MIN_PX);
+  });
+
+  it('keeps a culture together: most figures sit nearer the middle of their own culture than of any other', () => {
+    const middle = new Map<string, { x: number; y: number }>();
+    for (const home of new Set(drawn.map((n) => n.home))) {
+      const own = drawn.filter((n) => n.home === home);
+      middle.set(home, { x: own.reduce((s, n) => s + n.x, 0) / own.length, y: own.reduce((s, n) => s + n.y, 0) / own.length });
+    }
+    const nearest = drawn.filter((n) =>
+      [...middle].every(([home, m]) => home === n.home || dist(n, middle.get(n.home)!) <= dist(n, m)));
+    expect(nearest.length / drawn.length).toBeGreaterThan(0.8);
+  });
+
+  it('draws the two figures of a bridge closer than two figures picked at large', () => {
+    const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+    const bridged = mean(rows.map((r) => dist(at.get(r.a)!, at.get(r.b)!)));
+    const all = mean(drawn.flatMap((a, i) => drawn.slice(i + 1).map((b) => dist(a, b))));
+    expect(bridged).toBeLessThan(all);
+  });
+
+  it('gives the same drawing for the same rows', () => {
+    expect(layoutBridges(rows, culture)).toEqual(drawn);
   });
 });

@@ -1,4 +1,4 @@
-// ABOUTME: The explorer page: splash, the painted atlas of pantheons, a pantheon's family tree, views and the card.
+// ABOUTME: The explorer page: splash, the painted atlas of pantheons, a pantheon's family tree, the bridges and the card.
 // ABOUTME: Every figure, link and list on screen comes from Cypher run by Relate inside this page.
 import '@fontsource/grenze-gotisch/600.css';
 import '@fontsource/grenze-gotisch/800.css';
@@ -13,8 +13,8 @@ import { pathCurved, pathLine } from 'sigma/rendering';
 import { CONTINENT_COLOR, GOLD, nodeSize } from './palette.ts';
 import { Engine, type Envelope } from './engine.ts';
 import {
-  atlasBounds, FAMILY_LIMIT, familyBounds, familyScale, kinLinks, labelBox, LABEL_EM, layoutFamily, NAME_EM, pairWidths,
-  type Kin, type Named, type Pair, type Roundel,
+  atlasBounds, FAMILY_LIMIT, familyBounds, familyScale, kinLinks, labelBox, LABEL_EM, layoutBridges, layoutFamily, NAME_EM,
+  pairWidths, type BridgeRow, type Kin, type Named, type Pair, type Roundel,
 } from './layout.ts';
 import * as Q from './queries.ts';
 
@@ -404,7 +404,7 @@ async function switchView(change: Change) {
       v.setAttribute('aria-pressed', String(v.getAttribute('data-view') === mode)));
     highlightRoundels(null);
     setFocus(null);
-    document.body.classList.remove('family');
+    document.body.classList.remove('family', 'bridges');
     base = 'mode' in change ? await modes[change.mode]() : await showPantheon(change.pantheon);
   } else {
     const shown = await change.pick();
@@ -414,25 +414,58 @@ async function switchView(change: Change) {
   showCypher(base);
 }
 
+// The Bridges canvas draws only the figures the BRIDGES statement returns, each once, with one line per row.
 async function showBridges(): Promise<Shown> {
   const run = await engine.query(Q.BRIDGES);
-  const rows = run.rows;
-  $('#panel').innerHTML = `<h2>Bridges</h2><p class="lede">Wikidata records these figures as the same being, told by two cultures. ${rows.length} of them, the best known first.</p>
-    <ol class="bridges">${rows.map((r, i) => `<li><button class="bridge" data-i="${i}" aria-label="Show ${esc(r.aName)} and ${esc(r.bName)} on the atlas">${tag({ name: r.aName, home: r.aHome })}<span class="eq">is</span>${tag({ name: r.bName, home: r.bHome })}</button></li>`).join('')}</ol>`;
+  const rows = run.rows as unknown as BridgeRow[];
+  const layer = $('#bridge-view');
+  layer.classList.remove('picked');
+  layer.querySelectorAll('.being').forEach((el) => el.remove());
+  const svg = $('#bridge-links');
+  svg.innerHTML = '';
+  const links = rows.map((r) => {
+    const el = document.createElementNS(SVG, 'line');
+    el.dataset.s = r.a;
+    el.dataset.e = r.b;
+    svg.appendChild(el);
+    return el;
+  });
+  const names = layoutBridges(rows, (home) => pantheons.get(home)?.name ?? home);
+  for (const n of names) {
+    const b = document.createElement('button');
+    b.className = 'being';
+    b.dataset.key = n.key;
+    b.style.setProperty('--glow', CONTINENT_COLOR[continentOf.get(n.home) ?? ''] ?? GOLD);
+    b.innerHTML = `${esc(n.text)}<small>${esc(n.culture)}</small>`;
+    b.onclick = () => void switchView({ card: n.key });
+    layer.appendChild(b);
+  }
+  bridges = { layer, names, links };
+  document.body.classList.add('bridges');
+  placeNames(bridges, 'bridges');
+  $('#panel').innerHTML = `<h2>Bridges</h2><p class="lede">Wikidata records these figures as the same being, told by two cultures. ${rows.length} of them, the best known first. Pick a pair to light it on the canvas, or a name there for its card.</p>
+    <ol class="bridges">${rows.map((r, i) => `<li><button class="bridge" data-i="${i}" data-a="${esc(r.a)}" data-b="${esc(r.b)}" aria-pressed="false" aria-label="Show ${esc(r.aName)} and ${esc(r.bName)} on the canvas">${tag({ name: r.aName, home: r.aHome })}<span class="eq">is</span>${tag({ name: r.bName, home: r.bHome })}</button></li>`).join('')}</ol>`;
   $('#panel').querySelectorAll<HTMLButtonElement>('.bridges > li > button').forEach((b) => {
     b.onclick = (e) => {
       e.stopPropagation();
       void switchView({ pick: () => {
-        const r = rows[Number(b.dataset.i)];
-        const a = String(r.a);
-        const z = String(r.b);
-        setFocus([a, z], [[a, z, 'SAME_FIGURE_AS']]);
-        flyTo([a, z]);
+        $('#panel').querySelectorAll('.bridge').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+        focusBridge(b.dataset.a!, b.dataset.b!);
         return { statements: [Q.BRIDGES], runs: [run] };
       } });
     };
   });
   return { statements: [Q.BRIDGES], runs: [run] };
+}
+
+/** Light one bridge on the Bridges canvas, its two names and the line between them, and dim the rest. */
+function focusBridge(a: string, b: string) {
+  const layer = $('#bridge-view');
+  layer.classList.add('picked');
+  for (const el of layer.querySelectorAll<HTMLElement>('.being')) el.classList.toggle('on', el.dataset.key === a || el.dataset.key === b);
+  for (const el of layer.querySelectorAll<SVGLineElement>('#bridge-links line')) {
+    el.classList.toggle('on', el.dataset.s === a && el.dataset.e === b);
+  }
 }
 
 async function showMotifs(): Promise<Shown> {
@@ -471,8 +504,11 @@ async function showMotif(key: string, type: string): Promise<Shown> {
   }
 }
 
-// ---------- A pantheon's family ----------
-let family: { names: Named[]; links: SVGLineElement[] } | null = null;
+// ---------- Name views: a pantheon's family and the bridges ----------
+/** Names laid out in layout units over an SVG of links, each line joining the names in its data-s and data-e. */
+interface NameView { layer: HTMLElement; names: Named[]; links: SVGLineElement[] }
+let family: NameView | null = null;
+let bridges: NameView | null = null;
 
 async function showPantheon(key: string): Promise<Shown> {
   const params = { key };
@@ -506,9 +542,9 @@ async function showPantheon(key: string): Promise<Shown> {
     b.onclick = () => void switchView({ card: n.key });
     layer.appendChild(b);
   }
-  family = { names, links: lines };
+  family = { layer, names, links: lines };
   document.body.classList.add('family');
-  placeFamily();
+  placeNames(family, 'family');
   $('#panel').innerHTML = `<button class="back" id="family-back">Back to the atlas</button>
     <h2>${esc(p?.name ?? key)}</h2>
     <p class="lede">${kin.length >= FAMILY_LIMIT
@@ -518,24 +554,24 @@ async function showPantheon(key: string): Promise<Shown> {
   return { statements: [Q.PANTHEON_FAMILY], params, runs: [run] };
 }
 
-/** Fit the family to the stage: every name and link scaled together, names no larger than FAMILY_MAX_SCALE allows. */
-function placeFamily() {
-  if (!family || !document.body.classList.contains('family') || !family.names.length) return;
-  const layer = $('#family');
-  const b = familyBounds(family.names);
+/** Fit a name view to the stage while its body class is on: names and links scaled together, no larger than FAMILY_MAX_SCALE allows. */
+function placeNames(view: NameView | null, shown: string) {
+  if (!view || !document.body.classList.contains(shown) || !view.names.length) return;
+  const { layer } = view;
+  const b = familyBounds(view.names);
   const s = familyScale(b, layer.clientWidth, layer.clientHeight, 40);
   const ox = layer.clientWidth / 2 - s * (b.x[0] + b.x[1]) / 2;
   const oy = layer.clientHeight / 2 - s * (b.y[0] + b.y[1]) / 2;
   layer.style.setProperty('--name', `${(NAME_EM * s).toFixed(2)}px`);
-  const at = new Map(family.names.map((n) => [n.key, n]));
-  for (const el of layer.querySelectorAll<HTMLElement>('.family-name')) {
+  const at = new Map(view.names.map((n) => [n.key, n]));
+  for (const el of layer.querySelectorAll<HTMLElement>(':scope > button[data-key]')) {
     const n = at.get(el.dataset.key!)!;
     el.style.left = `${ox + s * n.label.x0}px`;
     el.style.top = `${oy + s * n.label.y0}px`;
     el.style.width = `${s * (n.label.x1 - n.label.x0)}px`;
     el.style.height = `${s * (n.label.y1 - n.label.y0)}px`;
   }
-  for (const el of family.links) {
+  for (const el of view.links) {
     const a = at.get(el.dataset.s!)!;
     const z = at.get(el.dataset.e!)!;
     el.setAttribute('x1', (ox + s * a.x).toFixed(1));
@@ -615,7 +651,10 @@ function wireUi() {
     }
   });
   $('#card-close').onclick = () => clearFocus();
-  window.addEventListener('resize', placeFamily);
+  window.addEventListener('resize', () => {
+    placeNames(family, 'family');
+    placeNames(bridges, 'bridges');
+  });
   $('#cypher-toggle').onclick = () => $('#cypher').classList.toggle('open');
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearFocus(); });
 }

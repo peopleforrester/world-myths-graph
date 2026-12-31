@@ -10,7 +10,7 @@ Gods, heroes and monsters of 33 pantheons on six continents, with every being tw
 
 - **Atlas.** Every pantheon is a painted roundel, grouped by continent from the Americas in the west to Asia and Oceania in the east. One gold edge joins each pair of pantheons with figures in common, its width growing with their count of shared figures.
 - **Figure cards.** Search any name. The card shows parents, children, consorts, the roles a figure embodies, and the same figure in other cultures.
-- **Bridges.** Figures Wikidata records as one being told by two cultures, drawn as gold arcs across the map.
+- **Bridges.** Figures Wikidata records as one being told by two cultures, drawn on a canvas of their own: each figure once, under its culture's name and near the rest of its culture, with a gold line to the same being in each other culture. Pick a pair in the list to light it.
 - **Motifs.** Roles that recur everywhere (sun, war, death, creation) and the great flood, told from Mesopotamia to the Andes.
 - **Family path.** The shortest chain of parents, spouses and shared identities between any two figures.
 - **The Cypher behind it.** Open the Cypher panel to see the exact statement Relate ran for the current view and how long it took in your tab.
