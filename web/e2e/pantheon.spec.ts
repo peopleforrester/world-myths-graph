@@ -1,5 +1,5 @@
 // ABOUTME: End-to-end test of a pantheon's family view at 1440x900 in Chrome, opened by clicking its atlas roundel.
-// ABOUTME: Checks only that pantheon's members are drawn, readable sans-serif and apart, and that in every pantheon a name opens its card clear of them, still readable.
+// ABOUTME: Checks only that pantheon's members are drawn, readable sans-serif and apart, that in every pantheon a name opens its card clear of them, still readable, and that Back then restores the atlas as loaded.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
@@ -160,3 +160,49 @@ for (const { key, name } of snapshot.nodes.Pantheon as { key: string; name: stri
     expect(errors).toEqual([]);
   });
 }
+
+test('after a card opened in each family, Back to the atlas shows every roundel where it was at load and each opens its family', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('./');
+  await expect(page.locator('#enter')).toBeEnabled();
+  await page.locator('#enter').click();
+  await expect(page.locator('body')).toHaveClass(/pairs-on/);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+
+  const roundels = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.roundel')].map((el) => {
+    const b = el.getBoundingClientRect();
+    return { key: el.dataset.key!, left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+  }));
+  const atLoad = new Map((await roundels()).map((r) => [r.key, r]));
+  expect(atLoad.size).toBeGreaterThanOrEqual(snapshot.nodes.Pantheon.length);
+
+  for (const { key, name } of snapshot.nodes.Pantheon as { key: string; name: string }[]) {
+    const r = atLoad.get(key)!;
+    await page.mouse.click((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    await expect(page.locator('body'), `clicking the ${name} roundel's center opens a family`).toHaveClass(/\bfamily\b/);
+    await expect(page.locator('#cypher-params')).toHaveText(JSON.stringify({ key }));
+
+    await page.locator('.family-name').first().click();
+    await expect(page.locator('#card')).toHaveClass(/\bopen\b/);
+    await expect.poll(() => page.locator('#cypher-text').textContent()).toBe(Q.FIGURE_CARD);
+
+    await page.locator('#family-back').click();
+    await expect(page.locator('#atlas')).toBeVisible();
+    await expect(page.locator('#family')).toBeHidden();
+    await expect.poll(() => page.locator('#cypher-text').textContent()).toBe(atlas);
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    for (const now of await roundels()) {
+      const was = atLoad.get(now.key)!;
+      expect(now.left >= 0 && now.top >= 0 && now.right <= 1440 && now.bottom <= 900,
+        `${now.key} roundel on screen after Back from the ${name} card`).toBe(true);
+      for (const side of ['left', 'top', 'right', 'bottom'] as const) {
+        expect(now[side], `${now.key} roundel ${side} where it was at load, after Back from the ${name} card`)
+          .toBeCloseTo(was[side], 0);
+      }
+    }
+  }
+  expect(errors).toEqual([]);
+});
