@@ -1,10 +1,10 @@
 // ABOUTME: Tests the atlas layout on the full data/graph.json: roundels and labels never overlap and fit the load view.
-// ABOUTME: Also covers pair counting, edge widths, the selection sunflower, each pantheon's family, the bridges and the motifs.
+// ABOUTME: Also covers pair counting, edge widths, the selection sunflower, each pantheon's family, the bridges, the motifs and a family path's chain.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  atlasBounds, beingBox, FAMILY_LIMIT, familyBounds, familyScale, homes, kinLinks, LABEL_DROP, LABEL_EM, labelBox,
-  layoutAtlas, layoutBridges, layoutFamily, layoutTiles, NAME_EM, NAME_MIN_PX, nameBox, pairs, pairWidths, places, PAIR_MIN,
+  atlasBounds, beingBox, type Chain, FAMILY_LIMIT, familyBounds, familyScale, homes, kinLinks, LABEL_DROP, LABEL_EM, labelBox,
+  layoutAtlas, layoutBridges, layoutChain, layoutFamily, layoutTiles, LINK_WORDS, NAME_EM, NAME_MIN_PX, nameBox, pairs, pairWidths, places, PAIR_MIN,
   RING, roundelRadius, segmentDistance, sunflower, tileBox, type BridgeRow, type Box, type Circle, type GraphFile, type Kin,
   type Roundel, type Tile, type TileInput,
 } from '../src/layout.ts';
@@ -401,5 +401,69 @@ describe('layoutTiles', () => {
 
   it('gives the same drawing for the same tiles', () => {
     expect(layoutTiles(war)).toEqual(layoutTiles(war));
+  });
+});
+
+describe('layoutChain', () => {
+  const heracles = [{ key: 'Q122248', name: 'Heracles' }, { key: 'Q34201', name: 'Zeus' }, { key: 'Q41484', name: 'Hermes' }];
+  const apart = (chain: Chain) => {
+    const all = [...chain.names, ...chain.links.map((l) => l.label)];
+    for (const n of all) expect(n.label).toEqual(nameBox(n.x, n.y, n.text));
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        expect(boxesMeet(all[i].label, all[j].label), `${all[i].text} and ${all[j].text}`).toBe(false);
+      }
+    }
+  };
+  const scaleOf = (chain: Chain) =>
+    familyScale(familyBounds([...chain.names, ...chain.links.map((l) => l.label)]), CANVAS.w, CANVAS.h, CANVAS.pad);
+
+  it('draws a short path as one row, left to right, each link labeled by its type between its two figures', () => {
+    const chain = layoutChain(heracles, ['PARENT_OF', 'PARENT_OF'], CANVAS.w, CANVAS.h, CANVAS.pad);
+    expect(chain.names.map((n) => n.text)).toEqual(['Heracles', 'Zeus', 'Hermes']);
+    expect(chain.links.map((l) => [l.s, l.e, l.rel, l.label.text])).toEqual([
+      ['Q122248', 'Q34201', 'PARENT_OF', 'parent'], ['Q34201', 'Q41484', 'PARENT_OF', 'parent'],
+    ]);
+    expect(new Set(chain.names.map((n) => n.y)).size).toBe(1);
+    expect(chain.names[0].x).toBeLessThan(chain.names[1].x);
+    expect(chain.names[1].x).toBeLessThan(chain.names[2].x);
+    for (const [i, l] of chain.links.entries()) {
+      expect(l.label.x).toBeGreaterThan(chain.names[i].label.x1);
+      expect(l.label.x).toBeLessThan(chain.names[i + 1].label.x0);
+    }
+    apart(chain);
+  });
+
+  it('centers the chain on the origin', () => {
+    const b = familyBounds([...layoutChain(heracles, ['PARENT_OF', 'PARENT_OF'], CANVAS.w, CANVAS.h, CANVAS.pad).names]);
+    expect(Math.abs(b.x[0] + b.x[1])).toBeLessThan(1);
+    expect(Math.abs(b.y[0] + b.y[1])).toBeLessThan(1);
+  });
+
+  it('names each relationship type plainly', () => {
+    expect(LINK_WORDS).toEqual({ PARENT_OF: 'parent', SPOUSE_OF: 'spouse', SAME_FIGURE_AS: 'same figure' });
+  });
+
+  it('turns a long path back on itself in rows, apart and readable on the 1440x900 canvas', () => {
+    const figures = Array.from({ length: 14 }, (_, i) => ({ key: `Q${i}`, name: `Figure number ${i}` }));
+    const rels = figures.slice(1).map((_, i) => ['PARENT_OF', 'SPOUSE_OF', 'SAME_FIGURE_AS'][i % 3]);
+    const chain = layoutChain(figures, rels, CANVAS.w, CANVAS.h, CANVAS.pad);
+    expect(new Set(chain.names.map((n) => n.y)).size).toBeGreaterThan(1);
+    apart(chain);
+    expect(NAME_EM * scaleOf(chain)).toBeGreaterThanOrEqual(NAME_MIN_PX);
+    // Each link's label sits halfway between the two figures it joins, so the line runs through it.
+    const at = new Map(chain.names.map((n) => [n.key, n]));
+    for (const l of chain.links) {
+      expect(l.label.x).toBeCloseTo((at.get(l.s)!.x + at.get(l.e)!.x) / 2, 0);
+      expect(l.label.y).toBeCloseTo((at.get(l.s)!.y + at.get(l.e)!.y) / 2, 0);
+    }
+  });
+
+  it('draws a path of one figure alone, and refuses links that do not fit the figures or an unknown type', () => {
+    const one = layoutChain([heracles[0]], [], CANVAS.w, CANVAS.h, CANVAS.pad);
+    expect(one.names.map((n) => n.text)).toEqual(['Heracles']);
+    expect(one.links).toEqual([]);
+    expect(() => layoutChain(heracles, ['PARENT_OF'], CANVAS.w, CANVAS.h, CANVAS.pad)).toThrow(/2 links/);
+    expect(() => layoutChain(heracles, ['PARENT_OF', 'MEMBER_OF'], CANVAS.w, CANVAS.h, CANVAS.pad)).toThrow(/MEMBER_OF/);
   });
 });

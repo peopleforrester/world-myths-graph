@@ -1,4 +1,4 @@
-// ABOUTME: The explorer page: splash, the painted atlas of pantheons, a pantheon's family tree, the bridges, the motifs and the card.
+// ABOUTME: The explorer page: splash, the painted atlas of pantheons, a pantheon's family tree, the bridges, the motifs, a family path and the card.
 // ABOUTME: Every figure, link and list on screen comes from Cypher run by Relate inside this page.
 import '@fontsource/grenze-gotisch/600.css';
 import '@fontsource/grenze-gotisch/800.css';
@@ -13,8 +13,8 @@ import { pathCurved, pathLine } from 'sigma/rendering';
 import { CONTINENT_COLOR, GOLD, nodeSize } from './palette.ts';
 import { Engine, type Envelope } from './engine.ts';
 import {
-  atlasBounds, FAMILY_LIMIT, familyBounds, familyScale, kinLinks, labelBox, LABEL_EM, layoutBridges, layoutFamily, layoutTiles,
-  NAME_EM, pairWidths, type BridgeRow, type Kin, type Named, type Pair, type Roundel, type TileInput,
+  atlasBounds, FAMILY_LIMIT, familyBounds, familyScale, kinLinks, labelBox, LABEL_EM, layoutBridges, layoutChain, layoutFamily,
+  layoutTiles, LINK_WORDS, NAME_EM, pairWidths, type BridgeRow, type Kin, type Named, type Pair, type Roundel, type TileInput,
 } from './layout.ts';
 import * as Q from './queries.ts';
 
@@ -361,16 +361,20 @@ async function search(q: string): Promise<Row[]> {
   return (await engine.query(Q.SEARCH, { q: words.join(' '), prefix: q.trim().toLowerCase() })).rows;
 }
 
+// A pick empties the list, which style.css then hides; a search still running when the pick lands never refills it.
 function wireSearch(input: HTMLInputElement, list: HTMLElement, pick: (row: Row) => void) {
   let t = 0;
+  let asked = 0;
   input.addEventListener('input', () => {
     window.clearTimeout(t);
+    const ask = ++asked;
     t = window.setTimeout(async () => {
       const rows = await search(input.value);
+      if (ask !== asked) return;
       list.innerHTML = rows.map((r) =>
         `<li><button data-key="${esc(r.key)}"><b>${esc(r.name)}</b><span>${esc(pantheons.get(String(r.home))?.name ?? '')} · ${esc(String(r.description ?? '').slice(0, 60))}</span></button></li>`).join('');
       list.querySelectorAll<HTMLButtonElement>('button').forEach((b, i) =>
-        (b.onclick = () => { list.innerHTML = ''; pick(rows[i]); }));
+        (b.onclick = () => { asked++; list.innerHTML = ''; pick(rows[i]); }));
     }, 140);
   });
 }
@@ -403,7 +407,7 @@ async function switchView(change: Change) {
     document.querySelectorAll('.view').forEach((v) =>
       v.setAttribute('aria-pressed', String(v.getAttribute('data-view') === mode)));
     setFocus(null);
-    document.body.classList.remove('family', 'bridges', 'motifs');
+    document.body.classList.remove('family', 'bridges', 'motifs', 'path');
     base = 'mode' in change ? await modes[change.mode]() : await showPantheon(change.pantheon);
   } else {
     const shown = await change.pick();
@@ -546,6 +550,7 @@ interface NameView { layer: HTMLElement; names: Named[]; links: SVGLineElement[]
 let family: NameView | null = null;
 let bridges: NameView | null = null;
 let motifs: NameView | null = null;
+let chain: NameView | null = null;
 
 async function showPantheon(key: string): Promise<Shown> {
   const params = { key };
@@ -618,11 +623,15 @@ function placeNames(view: NameView | null, shown: string) {
   }
 }
 
+// The Family path canvas starts with a prompt; once both figures are picked it draws only the path's figures as a
+// labeled chain, or says that no family path joins them.
 function showPath(): Shown {
   $('#panel').innerHTML = `<h2>Family path</h2><p class="lede">Pick two figures. Relate finds the shortest chain of parents, consorts and shared identities between them.</p>
     <label>From<input id="path-from" type="search" placeholder="Zeus" autocomplete="off"></label><ul class="results" id="path-from-list"></ul>
     <label>To<input id="path-to" type="search" placeholder="Odin" autocomplete="off"></label><ul class="results" id="path-to-list"></ul>
     <div id="path-result"></div>`;
+  document.body.classList.add('path');
+  drawChain(null, 'Pick a figure to start from and one to end at, and the family path between them is drawn here.');
   const picked: { from?: Row; to?: Row } = {};
   const go = async (): Promise<Shown | null> => {
     if (!picked.from || !picked.to) return null;
@@ -632,22 +641,60 @@ function showPath(): Shown {
     const res = run.rows[0];
     const out = $('#path-result');
     if (!res) {
-      out.innerHTML = `<p class="lede">No chain of family or shared identity joins ${esc(picked.from.name)} and ${esc(picked.to.name)} in this graph. Try two figures from neighboring cultures.</p>`;
-      setFocus(null);
+      const none = `No family path joins ${picked.from.name} and ${picked.to.name}.`;
+      out.innerHTML = `<p class="lede" id="path-none">${esc(none)}</p>`;
+      drawChain(null, none);
       return shown;
     }
     const figs = res.figures as Row[];
     const links = res.links as string[];
-    const words: Record<string, string> = { PARENT_OF: 'kin of', SPOUSE_OF: 'consort of', SAME_FIGURE_AS: 'is also' };
-    out.innerHTML = `<ol class="path">${figs.map((f, i) => `<li>${chip(f)}${i < links.length ? `<span class="eq">${words[links[i]] ?? links[i]}</span>` : ''}</li>`).join('')}</ol>`;
-    const keys = figs.map((f) => String(f.key));
-    setFocus(keys, keys.slice(1).map((k, i): Link => [keys[i], k, links[i]]));
-    flyTo(keys);
+    drawChain(figs, '', links);
+    out.innerHTML = `<ol class="path">${figs.map((f, i) => `<li>${chip(f)}${i < links.length ? `<span class="eq">${esc(LINK_WORDS[links[i]])}</span>` : ''}</li>`).join('')}</ol>`;
     return shown;
   };
   wireSearch($('#path-from'), $('#path-from-list'), (r) => { picked.from = r; $<HTMLInputElement>('#path-from').value = String(r.name); void switchView({ pick: go }); });
   wireSearch($('#path-to'), $('#path-to-list'), (r) => { picked.to = r; $<HTMLInputElement>('#path-to').value = String(r.name); void switchView({ pick: go }); });
   return { statements: [Q.FAMILY_PATH], runs: [] };
+}
+
+/** Redraw the Family path canvas: the figures as a chain with each link's type halfway along it, or only `note`. */
+function drawChain(figs: Row[] | null, note: string, rels: string[] = []) {
+  const layer = $('#path-view');
+  layer.querySelectorAll(':scope > [data-key]').forEach((el) => el.remove());
+  const svg = $('#path-links');
+  svg.innerHTML = '';
+  $('#path-note').textContent = note;
+  chain = null;
+  if (!figs) return;
+  const drawn = layoutChain(figs.map((f) => ({ key: String(f.key), name: String(f.name) })), rels,
+    layer.clientWidth, layer.clientHeight, 40);
+  const glow = (key: string) => CONTINENT_COLOR[continentOf.get(String(figs.find((f) => f.key === key)?.home ?? '')) ?? ''] ?? GOLD;
+  const lines = drawn.links.map((l) => {
+    const el = document.createElementNS(SVG, 'line');
+    el.dataset.s = l.s;
+    el.dataset.e = l.e;
+    svg.appendChild(el);
+    return el;
+  });
+  for (const n of drawn.names) {
+    const b = document.createElement('button');
+    b.className = 'chain-name';
+    b.dataset.key = n.key;
+    b.style.setProperty('--glow', glow(n.key));
+    b.textContent = n.text;
+    b.onclick = () => void switchView({ card: n.key });
+    layer.appendChild(b);
+  }
+  for (const l of drawn.links) {
+    const el = document.createElement('span');
+    el.className = 'chain-link';
+    el.dataset.key = l.label.key;
+    el.dataset.rel = l.rel;
+    el.textContent = l.label.text;
+    layer.appendChild(el);
+  }
+  chain = { layer, names: [...drawn.names, ...drawn.links.map((l) => l.label)], links: lines };
+  placeNames(chain, 'path');
 }
 
 function wireUi() {
@@ -684,6 +731,7 @@ function wireUi() {
     placeNames(family, 'family');
     placeNames(bridges, 'bridges');
     placeNames(motifs, 'motifs');
+    placeNames(chain, 'path');
   });
   $('#cypher-toggle').onclick = () => $('#cypher').classList.toggle('open');
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearFocus(); });

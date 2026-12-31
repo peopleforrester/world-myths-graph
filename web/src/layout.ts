@@ -765,3 +765,73 @@ export function layoutTiles(input: TileInput[]): Tile[] {
     return { key: n.key, text: n.text, sub: n.sub, group: n.group, size: n.size, x, y, label: tileBox(x, y, n.text, n.sub, n.size) };
   });
 }
+
+/** The word a family path's link is drawn with, by its relationship type. */
+export const LINK_WORDS: Record<string, string> = { PARENT_OF: 'parent', SPOUSE_OF: 'spouse', SAME_FIGURE_AS: 'same figure' };
+/** Length of line left showing on each side of a link's label, in layout units. */
+const CHAIN_GAP = 22;
+
+/** A family path's link: the two figures it joins, its type, and the label drawn halfway along it. */
+export interface ChainLink {
+  s: string;
+  e: string;
+  rel: string;
+  label: Named;
+}
+
+/** A family path drawn as a chain: its figures in path order, and one labeled link between each two in turn. */
+export interface Chain {
+  names: Named[];
+  links: ChainLink[];
+}
+
+/**
+ * Lay a family path out as a chain of names read left to right, each link's label halfway between its figures. A
+ * path too long for one row turns back on itself, row under row, at the row length that draws it largest on a
+ * stage of the given size; a tie goes to fewer rows. Names and labels take nameBox boxes on a grid wide and tall
+ * enough for the widest of each, centered on the origin. Throws when `rels` does not join the figures in turn.
+ */
+export function layoutChain(figures: { key: string; name: string }[], rels: string[], width: number, height: number, pad: number): Chain {
+  if (figures.length === 0) throw new Error('a family path has at least one figure');
+  if (rels.length !== figures.length - 1) {
+    throw new Error(`a path of ${figures.length} figures has ${figures.length - 1} links, not ${rels.length}`);
+  }
+  const words = rels.map((r) => {
+    const w = LINK_WORDS[r];
+    if (!w) throw new Error(`no word for a family path link of type ${r}`);
+    return w;
+  });
+  const wide = (text: string) => { const b = nameBox(0, 0, text); return b.x1 - b.x0; };
+  const tall = LABEL_HEIGHT * NAME_EM;
+  const nameW = Math.max(...figures.map((f) => wide(f.name)));
+  const wordW = Math.max(0, ...words.map(wide));
+  const col = nameW + wordW + 2 * CHAIN_GAP;
+  const row = 2 * tall + 2 * CHAIN_GAP;
+  const n = figures.length;
+  const fit = (per: number): number => familyScale(
+    { x: [0, (Math.min(per, n) - 1) * col + nameW], y: [0, (Math.ceil(n / per) - 1) * row + tall] }, width, height, pad);
+  let per = n;
+  for (let k = n - 1; k >= 1; k--) if (fit(k) > fit(per)) per = k;
+  const at = figures.map((_, i) => {
+    const r = Math.floor(i / per);
+    return { x: (r % 2 === 0 ? i % per : per - 1 - (i % per)) * col, y: r * row };
+  });
+  const mid = words.map((_, i) => ({ x: (at[i].x + at[i + 1].x) / 2, y: (at[i].y + at[i + 1].y) / 2 }));
+  const b = familyBounds([
+    ...figures.map((f, i) => ({ key: f.key, text: f.name, ...at[i], label: nameBox(at[i].x, at[i].y, f.name) })),
+    ...words.map((w, i) => ({ key: '', text: w, ...mid[i], label: nameBox(mid[i].x, mid[i].y, w) })),
+  ]);
+  const [cx, cy] = [(b.x[0] + b.x[1]) / 2, (b.y[0] + b.y[1]) / 2];
+  const round = (v: number) => Math.round(v * 10) / 10;
+  const named = (key: string, text: string, p: { x: number; y: number }): Named => {
+    const [x, y] = [round(p.x - cx), round(p.y - cy)];
+    return { key, text, x, y, label: nameBox(x, y, text) };
+  };
+  const names = figures.map((f, i) => named(f.key, f.name, at[i]));
+  const links: ChainLink[] = words.map((text, i) => ({
+    s: figures[i].key, e: figures[i + 1].key, rel: rels[i], label: named(`link-${i}`, text, mid[i]),
+  }));
+  const left = nameOverlaps([...names, ...links.map((l) => l.label)]);
+  if (left.length) throw new Error(`chain layout left overlaps: ${left.map((p) => p.join('/')).join(', ')}`);
+  return { names, links };
+}
