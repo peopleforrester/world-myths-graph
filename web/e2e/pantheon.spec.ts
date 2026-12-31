@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
+import { FAMILY_LIMIT } from '../src/layout.ts';
 import * as Q from '../src/queries.ts';
 
 interface Rect { left: number; top: number; right: number; bottom: number }
@@ -11,6 +12,19 @@ const snapshot = JSON.parse(readFileSync('public/data/myths-snapshot.json', 'utf
 const greek = new Set<string>(
   (snapshot.rels.MEMBER_OF as { s: string; e: string }[]).filter((r) => r.e === 'greek').map((r) => r.s),
 );
+// The view draws every member up to the statement's limit, on the full graph and on the test fixture alike.
+const memberCount = Math.min(FAMILY_LIMIT, greek.size);
+// Parent lines run parent to child; consort lines have no direction, so they are keyed by the sorted pair.
+const kinId = (s: string, e: string, parent: boolean) => (parent ? `${s}>${e}` : [s, e].sort().join('='));
+const expectedLinks = (drawn: Set<string>) => {
+  const ids = new Set<string>();
+  for (const [rel, parent] of [['PARENT_OF', true], ['SPOUSE_OF', false]] as const) {
+    for (const r of snapshot.rels[rel] as { s: string; e: string }[]) {
+      if (r.s !== r.e && drawn.has(r.s) && drawn.has(r.e)) ids.add(kinId(r.s, r.e, parent));
+    }
+  }
+  return [...ids].sort();
+};
 const atlas = [Q.ATLAS_PANTHEONS, Q.ATLAS_CULTURES_ONLY, Q.ATLAS_FIGURES, Q.ATLAS_PAIRS].join('\n\n');
 const rectsMeet = (a: Rect, b: Rect) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -51,16 +65,20 @@ test('clicking the Greek roundel draws the Greek family, readable, and a name op
       sizes: names.map((el) => parseFloat(getComputedStyle(el).fontSize)),
       fontLoaded: document.fonts.check(`700 ${getComputedStyle(names[0]).fontSize} "Alegreya Sans"`),
       fits: names.every((el) => el.scrollWidth <= el.clientWidth),
-      links: [...document.querySelectorAll<SVGLineElement>('#family-links line')].map((l) => [l.dataset.s!, l.dataset.e!]),
+      links: [...document.querySelectorAll<SVGLineElement>('#family-links line')]
+        .map((l) => [l.dataset.s!, l.dataset.e!, l.classList.contains('parent') ? 'parent' : 'consort']),
     };
   });
 
-  expect(seen.names.length).toBeGreaterThan(20);
+  expect(seen.names.length).toBe(memberCount);
   expect(seen.names.map((n) => n.text)).toContain('Zeus');
   for (const n of seen.names) expect(greek.has(n.key), `${n.text} (${n.key}) is a Greek member`).toBe(true);
   const drawn = new Set(seen.names.map((n) => n.key));
-  expect(seen.links.length).toBeGreaterThan(seen.names.length);
   for (const [s, e] of seen.links) expect(drawn.has(s) && drawn.has(e), `${s} to ${e} joins two drawn names`).toBe(true);
+  const lines = seen.links.map(([s, e, rel]) => kinId(s, e, rel === 'parent'));
+  expect(lines.length).toBe(new Set(lines).size);
+  expect(lines.sort()).toEqual(expectedLinks(drawn));
+  expect(lines.length).toBeGreaterThan(0);
 
   for (const f of seen.fonts) {
     expect(f).toContain('Alegreya Sans');
