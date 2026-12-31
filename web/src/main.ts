@@ -282,6 +282,8 @@ function clearFocus() {
 
 function flyTo(keys: string[]) {
   if (!renderer || keys.length === 0) return;
+  // While a name view hides the atlas, the camera stays put, so Back to the atlas returns to the view the reader left.
+  if (getComputedStyle($('#atlas')).visibility === 'hidden') return;
   const pts = keys.filter((k) => graph.hasNode(k)).map((k) => renderer!.getNodeDisplayData(k)!);
   if (pts.length === 0) return;
   const xs = pts.map((p) => p.x);
