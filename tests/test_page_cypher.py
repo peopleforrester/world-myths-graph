@@ -75,7 +75,7 @@ def test_views_return_what_the_page_expects(page_db):
     assert len(rows(db, q["ATLAS_FIGURES"])) == len(snap["nodes"]["Figure"])
     assert rows(db, q["BRIDGES"])[0]["aName"] in ("Zeus", "Jupiter")
     card = rows(db, q["FIGURE_CARD"], PARAMS["FIGURE_CARD"])[0]
-    assert card["name"] == "Zeus" and card["elsewhere"][0]["name"] == "Jupiter"
+    assert card["name"] == "Zeus" and "Jupiter" in {e["name"] for e in card["elsewhere"]}
     path = rows(db, q["FAMILY_PATH"], PARAMS["FAMILY_PATH"])[0]
     assert [f["name"] for f in path["figures"]] == ["Heracles", "Zeus", "Hermes"]
     flood = {r["culture"] for r in rows(db, q["STORY_MOTIF"], PARAMS["STORY_MOTIF"])}

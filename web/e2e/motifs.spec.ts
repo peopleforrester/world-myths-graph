@@ -1,10 +1,15 @@
 // ABOUTME: End-to-end test of the Motifs view at 1440x900 in Chrome: the canvas draws the motifs, then a pick's tellings.
 // ABOUTME: Checks the drawn set leaves the atlas, the flood tellings match the list, by culture, in readable sans-serif names.
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 import * as Q from '../src/queries.ts';
 
 interface Rect { key: string; text: string; left: number; top: number; right: number; bottom: number }
+
+// The roundel count comes from the snapshot under test, so the spec holds on the full graph and on the test fixture.
+const snapshot = JSON.parse(readFileSync('public/data/myths-snapshot.json', 'utf8'));
+const roundelCount = snapshot.nodes.Culture.filter((c: { x?: number }) => c.x !== undefined).length;
 
 const rectsMeet = (a: Rect, b: Rect) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -68,7 +73,7 @@ test('Motifs draws every motif on the switch, then the flood tellings by culture
     roundels: [...document.querySelectorAll<HTMLElement>('.roundel:not(.off)')].map((el) => el.dataset.key!),
     figuresDrawn: document.querySelector<HTMLElement>('#atlas')!.dataset.figuresDrawn,
   }));
-  expect(atlas.roundels.length).toBeGreaterThan(30);
+  expect(atlas.roundels.length).toBe(roundelCount);
   expect(atlas.figuresDrawn).toBe('0');
   await expect(page.locator('#motif-view')).toBeHidden();
 

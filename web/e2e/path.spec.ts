@@ -1,10 +1,20 @@
 // ABOUTME: End-to-end test of the Family path view at 1440x900 in Chrome: a prompt on the switch, then a labeled chain.
 // ABOUTME: Runs Heracles to Hermes, Zeus to Odin and Zeus to Aten, checking the chain, the no-path message and the closed lists.
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 import * as Q from '../src/queries.ts';
 
 interface Rect { key: string; text: string; left: number; top: number; right: number; bottom: number }
+
+// Keys come from the snapshot under test, so the spec holds on the full graph and on the test fixture.
+const snapshot = JSON.parse(readFileSync('public/data/myths-snapshot.json', 'utf8'));
+const keyOf = (name: string) => {
+  const keys = (snapshot.nodes.Figure as { key: string; name: string }[]).filter((f) => f.name === name).map((f) => f.key);
+  if (keys.length !== 1) throw new Error(`the snapshot under test has ${keys.length} figures named ${name}, not one`);
+  return keys[0];
+};
+const [heracles, zeus, hermes, thor, odin, aten] = ['Heracles', 'Zeus', 'Hermes', 'Thor', 'Odin', 'Aten'].map(keyOf);
 
 const rectsMeet = (a: Rect, b: Rect) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -97,35 +107,35 @@ test('Family path draws Heracles to Hermes and Zeus to Odin as labeled chains, a
   await expect(page.locator('#path-from-list')).toBeHidden();
 
   // Picking From closes its list, so the To field is clear to click.
-  await pick(page, 'from', 'Heracles', 'Q122248');
+  await pick(page, 'from', 'Heracles', heracles);
   await expect(page.locator('#path-to')).toBeInViewport();
-  await pick(page, 'to', 'Hermes', 'Q41484');
-  await expect(page.locator('#cypher-params')).toHaveText('{"from":"Q122248","to":"Q41484"}');
+  await pick(page, 'to', 'Hermes', hermes);
+  await expect(page.locator('#cypher-params')).toHaveText(JSON.stringify({ from: heracles, to: hermes }));
   await expect.poll(cypher).toBe(Q.FAMILY_PATH);
   await expect(page.locator('#path-view .chain-name')).toHaveCount(3);
-  expectChain(await drawnChain(page), [['Q122248', 'Heracles'], ['Q34201', 'Zeus'], ['Q41484', 'Hermes']], ['parent', 'parent']);
+  expectChain(await drawnChain(page), [[heracles, 'Heracles'], [zeus, 'Zeus'], [hermes, 'Hermes']], ['parent', 'parent']);
   await expect(page.locator('#path-result .path .eq')).toHaveText(['parent', 'parent']);
   await page.screenshot({ path: test.info().outputPath('path-heracles-hermes.png') });
 
-  await pick(page, 'from', 'Zeus', 'Q34201');
-  await pick(page, 'to', 'Odin', 'Q43610');
-  await expect(page.locator('#cypher-params')).toHaveText('{"from":"Q34201","to":"Q43610"}');
+  await pick(page, 'from', 'Zeus', zeus);
+  await pick(page, 'to', 'Odin', odin);
+  await expect(page.locator('#cypher-params')).toHaveText(JSON.stringify({ from: zeus, to: odin }));
   await expect(page.locator('#path-view .chain-name').first()).toHaveText('Zeus');
   await expect(page.locator('#path-view .chain-name').last()).toHaveText('Odin');
-  expectChain(await drawnChain(page), [['Q34201', 'Zeus'], ['Q42952', 'Thor'], ['Q43610', 'Odin']], ['same figure', 'parent']);
+  expectChain(await drawnChain(page), [[zeus, 'Zeus'], [thor, 'Thor'], [odin, 'Odin']], ['same figure', 'parent']);
   await page.screenshot({ path: test.info().outputPath('path-zeus-odin.png') });
 
   // Aten has no parent, consort or other telling in the graph, so no path reaches Aten.
-  await pick(page, 'to', 'Aten', 'Q130227');
-  await expect(page.locator('#cypher-params')).toHaveText('{"from":"Q34201","to":"Q130227"}');
+  await pick(page, 'to', 'Aten', aten);
+  await expect(page.locator('#cypher-params')).toHaveText(JSON.stringify({ from: zeus, to: aten }));
   await expect(page.locator('#path-note')).toHaveText('No family path joins Zeus and Aten.');
   await expect(page.locator('#path-none')).toHaveText('No family path joins Zeus and Aten.');
   await expect(page.locator('#path-view .chain-name')).toHaveCount(0);
   await expect(page.locator('#path-links line')).toHaveCount(0);
 
   // A figure on the chain opens its card, and the atlas comes back on the Atlas switch.
-  await pick(page, 'to', 'Hermes', 'Q41484');
-  await page.locator('#path-view .chain-name[data-key="Q41484"]').click();
+  await pick(page, 'to', 'Hermes', hermes);
+  await page.locator(`#path-view .chain-name[data-key="${hermes}"]`).click();
   await expect(page.locator('#card h2')).toHaveText('Hermes');
   await page.locator('.view[data-view="atlas"]').click();
   await expect(page.locator('#path-view')).toBeHidden();

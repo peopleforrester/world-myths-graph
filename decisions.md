@@ -215,3 +215,19 @@ CI on the fixture's 20 figures.
 - A test that reads `innerText` from the figure card first waits for the card
   to be visible. The card starts its slide in hidden, and `innerText` of hidden
   text is empty, so the namesake test failed whenever two workers slowed it.
+
+## 2026-12-31 · Motifs and Family path specs hold on the test fixture (#34)
+
+The web job stayed red after #30: the Motifs spec still expected more than 30
+roundels, and the Family path spec used full-graph keys and figures the fixture
+lacked (Thor at Q42952, a Zeus to Thor link, Aten).
+
+- The Motifs spec reads its roundel count from the snapshot under test, and the
+  Family path spec finds each figure's key by name there, failing at load when a
+  name is missing or shared.
+- The fixture gains Aten (Egyptian, with no family links) and Wikidata's Zeus
+  `SAME_FIGURE_AS` Thor link, so Zeus to Odin and Zeus to Aten read the same on
+  both graphs. No multi-step path through a same-figure link agreed on both
+  graphs without a fixture change.
+- The figure card's `elsewhere` list has no order, so the page-Cypher test checks
+  that Jupiter appears anywhere in Zeus's list.
