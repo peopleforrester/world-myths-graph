@@ -1,11 +1,11 @@
 // ABOUTME: End-to-end test of a pantheon's family view at 1440x900 in Chrome, opened by clicking its atlas roundel.
-// ABOUTME: Checks only that pantheon's members are drawn, names are readable sans-serif and apart, and a name opens its card.
+// ABOUTME: Checks only that pantheon's members are drawn, readable sans-serif and apart, and a name opens its card clear of them.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 import * as Q from '../src/queries.ts';
 
-interface Rect { key: string; left: number; top: number; right: number; bottom: number }
+interface Rect { left: number; top: number; right: number; bottom: number }
 
 const snapshot = JSON.parse(readFileSync('public/data/myths-snapshot.json', 'utf8'));
 const greek = new Set<string>(
@@ -83,6 +83,24 @@ test('clicking the Greek roundel draws the Greek family, readable, and a name op
   await page.locator('.family-name[data-key="Q34201"]').click();
   await expect(page.locator('#card h2')).toHaveText('Zeus');
   await expect.poll(() => page.locator('#cypher-text').textContent()).toBe(Q.FIGURE_CARD);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  const beside = await page.evaluate(() => {
+    const rect = (el: Element) => {
+      const b = el.getBoundingClientRect();
+      return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+    };
+    return {
+      card: rect(document.querySelector('#card')!),
+      stage: rect(document.querySelector('#family')!),
+      names: [...document.querySelectorAll<HTMLElement>('.family-name')].map((el) => ({ text: el.textContent!, ...rect(el) })),
+    };
+  });
+  expect(beside.names.length).toBe(seen.names.length);
+  for (const n of beside.names) {
+    expect(rectsMeet(n, beside.card), `${n.text} clear of the card`).toBe(false);
+    expect(n.left >= beside.stage.left && n.top >= beside.stage.top && n.bottom <= beside.stage.bottom,
+      `${n.text} inside the stage`).toBe(true);
+  }
   await page.screenshot({ path: test.info().outputPath('greek-family.png') });
 
   await page.locator('#family-back').click();

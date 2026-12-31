@@ -147,3 +147,16 @@ names and its line and dims the rest; it no longer moves the atlas camera.
   collision, like the family layout, and throws on any overlap. The page fits it
   with the family view's fitting code (`placeNames`), so both views keep names at
   12 px or more on a 1440x900 window.
+
+## 2026-12-31 · 2.2 · The name views fit beside the open figure card (#29)
+
+With a card open, the family, Bridges, Motifs and Family path canvases fit their
+names to the part of the stage left of the card, and refit when the card opens
+or closes. The card sits over the stage, so a fit to the whole stage put the
+rightmost names under it (Selene and Nemesis in the Greek family at 1440x900).
+
+- The drawing moves left and shrinks only as far as it must: one fitting rule
+  covers both, since a drawing bound by height only moves.
+- On a phone the card lies across the top of the stage, so no width is reserved.
+- Names may fall under 12 px while the card is open, since the stage left of it
+  is about 600 px wide at 1440x900.

@@ -596,13 +596,25 @@ async function showPantheon(key: string): Promise<Shown> {
   return { statements: [Q.PANTHEON_FAMILY], params, runs: [run] };
 }
 
-/** Fit a name view to the stage while its body class is on: names and links scaled together, no larger than FAMILY_MAX_SCALE allows. */
+/** The stage width left of the open figure card, or the whole width when the card is shut or lies across the stage. */
+function widthBesideCard(layer: HTMLElement): number {
+  const card = $('#card');
+  const width = layer.clientWidth;
+  if (!card.classList.contains('open')) return width;
+  // offsetLeft ignores the card's slide-in translate, so this is where the card comes to rest.
+  const free = card.offsetLeft - layer.getBoundingClientRect().left;
+  return free > width / 2 ? Math.min(width, free) : width;
+}
+
+/** Fit a name view to the stage while its body class is on, left of the figure card when it is open: names and links
+ *  scaled together, no larger than FAMILY_MAX_SCALE allows. */
 function placeNames(view: NameView | null, shown: string) {
   if (!view || !document.body.classList.contains(shown) || !view.names.length) return;
   const { layer } = view;
   const b = familyBounds(view.names);
-  const s = familyScale(b, layer.clientWidth, layer.clientHeight, 40);
-  const ox = layer.clientWidth / 2 - s * (b.x[0] + b.x[1]) / 2;
+  const width = widthBesideCard(layer);
+  const s = familyScale(b, width, layer.clientHeight, 40);
+  const ox = width / 2 - s * (b.x[0] + b.x[1]) / 2;
   const oy = layer.clientHeight / 2 - s * (b.y[0] + b.y[1]) / 2;
   layer.style.setProperty('--name', `${(NAME_EM * s).toFixed(2)}px`);
   const at = new Map(view.names.map((n) => [n.key, n]));
@@ -727,12 +739,15 @@ function wireUi() {
     }
   });
   $('#card-close').onclick = () => clearFocus();
-  window.addEventListener('resize', () => {
+  const placeAll = () => {
     placeNames(family, 'family');
     placeNames(bridges, 'bridges');
     placeNames(motifs, 'motifs');
     placeNames(chain, 'path');
-  });
+  };
+  window.addEventListener('resize', placeAll);
+  // Opening or closing the card refits the name views, so no name sits under it.
+  new MutationObserver(placeAll).observe($('#card'), { attributes: true, attributeFilter: ['class'] });
   $('#cypher-toggle').onclick = () => $('#cypher').classList.toggle('open');
   // On a phone the cartouche is a bottom sheet; the toggle opens and closes it over the atlas.
   const sheetToggle = $<HTMLButtonElement>('#cartouche-toggle');
