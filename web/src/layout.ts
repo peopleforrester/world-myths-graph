@@ -714,7 +714,7 @@ function separateGroups(nodes: Tile[]): boolean {
 /**
  * Lay out tiles in groups, as layoutBridges does without the links: a group's tiles start together on a golden
  * spiral of groups, the heaviest group in the middle and the largest tile first, then each tile is pulled toward
- * the middle of its group and every tile pushes the others off. Deterministic, and throws rather than overlap.
+ * the middle of its group and every tile pushes the others off. Deterministic; throws when two tiles still overlap.
  */
 export function layoutTiles(input: TileInput[]): Tile[] {
   const weight = new Map<string, number>();
