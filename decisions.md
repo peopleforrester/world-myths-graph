@@ -106,3 +106,25 @@ pass with no `web/node_modules`. The page-Cypher fixture does not require
 failure quotes node's stderr (`ERR_MODULE_NOT_FOUND` and the package name)
 in place of a bare exit status. Its skip when `node` is absent is now a
 failure as well.
+
+## 2026-12-30 · 2.2 · A roundel click opens its pantheon's family (#21)
+
+Clicking a pantheon roundel in the atlas draws that pantheon's family in place of
+the atlas: one name per figure, with lines for PARENT_OF and SPOUSE_OF between
+them, and a button back to the atlas. Clicking a name opens the figure's card.
+The `PANTHEON_FAMILY` statement picks the figures by MEMBER_OF, so the Greek
+view holds members of the Greek pantheon only (742 in the full graph,
+where 1,890 figures are homed Greek).
+
+- The view draws at most `FAMILY_LIMIT` (60) names: members with family inside
+  the pantheon first, then the best known. Sixty keeps every
+  pantheon at 12 px or more on a 1440x900 window; the layout test checks it for
+  all 33.
+- Names are HTML buttons over an SVG of links in their own layer. Sigma culls
+  and draws labels on the canvas, so neither a click on a name nor its font and
+  box could be checked from the page.
+- The layout runs in the browser from the statement's rows. It is a force
+  layout with box collision: a child settles below its parents, and it throws
+  an error on any overlap of two names.
+- The roundels stay under the sigma canvas, so a roundel click is found on
+  sigma's `clickStage` by hit-testing the roundel's circle and label.

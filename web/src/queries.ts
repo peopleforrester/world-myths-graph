@@ -1,5 +1,6 @@
 // ABOUTME: Every Cypher statement the explorer runs against Relate in the browser, one per view.
 // ABOUTME: Kept apart from the UI so the Cypher panel can show exactly what drew the screen.
+import { FAMILY_LIMIT } from './layout.ts';
 
 export const ATLAS_FIGURES = `MATCH (f:Figure)
 RETURN f.key AS key, f.name AS name, f.kind AS kind, f.home AS home,
@@ -18,7 +19,19 @@ WHERE r.cross AND a.home < b.home
 RETURN a.home AS s, b.home AS e, count(r) AS shared
 ORDER BY shared DESC, s, e`;
 
-export const FIGURE_CARD = `MATCH (f:Figure {key: $key})
+// A pantheon's family core: members with family inside the pantheon first, the best known first, as many as
+// the family layout keeps readable, each with the children and consorts it has among them.
+export const PANTHEON_FAMILY = `MATCH (p:Pantheon {key: $key})<-[:MEMBER_OF]-(f:Figure)
+WITH p, f, EXISTS { (f)-[:PARENT_OF|SPOUSE_OF]-(:Figure)-[:MEMBER_OF]->(p) } AS kin
+ORDER BY kin DESC, f.sitelinks DESC, f.name, f.key
+LIMIT ${FAMILY_LIMIT}
+WITH collect(f) AS core
+UNWIND core AS f
+RETURN f.key AS key, f.name AS name, f.sitelinks AS fame,
+  [(f)-[:PARENT_OF]->(c:Figure) WHERE c IN core | c.key] AS children,
+  [(f)-[:SPOUSE_OF]->(s:Figure) WHERE s IN core | s.key] AS consorts`;
+
+export const FIGURE_CARD =`MATCH (f:Figure {key: $key})
 RETURN f.key AS key, f.name AS name, f.kind AS kind, f.description AS description, f.home AS home,
   [(f)-[:MEMBER_OF]->(p:Pantheon) | p.name] AS pantheons,
   COLLECT { MATCH (p:Figure)-[:PARENT_OF]->(f) WITH DISTINCT p

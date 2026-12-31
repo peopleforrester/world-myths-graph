@@ -106,6 +106,28 @@ body.focused #pairs, body.motif-on #pairs { opacity: .15; }
 body.focused .roundel, body.motif-on .roundel { filter: saturate(.4) brightness(.35); }
 body.motif-on .roundel.lit { filter: none; opacity: 1; box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--gold), 0 0 80px 4px var(--gold); }
 
+/* ---------- A pantheon's family ---------- */
+#family { position: absolute; inset: 0; display: none; }
+body.family #family { display: block; }
+body.family #atlas, body.family #roundels { visibility: hidden; }
+#family-links { position: absolute; inset: 0; width: 100%; height: 100%; }
+#family-links line { stroke: var(--glow); stroke-width: 2; stroke-opacity: .7; }
+#family-links line.consort { stroke: var(--gold); stroke-dasharray: 5 4; }
+/* Sized in step with the family layout (layout.ts nameBox: NAME_EM, LABEL_HEIGHT, LABEL_PAD) so names never collide. */
+.family-name {
+  position: absolute; padding: 0;
+  font: 700 var(--name, 14px)/1 var(--text);
+  color: var(--bone); white-space: nowrap; text-align: center;
+  background: var(--ink); border: .1em solid var(--glow); border-radius: 999px;
+  box-shadow: 0 0 14px -4px var(--glow);
+}
+.family-name:hover, .family-name:focus-visible { background: var(--glow); color: var(--ink); }
+.back {
+  padding: .25rem .8rem; border-radius: 999px; font-weight: 700;
+  background: none; border: 2px solid var(--gold); color: var(--gold);
+}
+.back:hover { background: var(--gold); color: var(--ink); }
+
 /* ---------- Cartouche ---------- */
 #cartouche {
   position: fixed; left: 18px; top: 18px; bottom: 18px; z-index: 10; width: 320px;

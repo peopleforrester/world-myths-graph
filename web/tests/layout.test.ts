@@ -1,10 +1,11 @@
 // ABOUTME: Tests the atlas layout on the full data/graph.json: roundels and labels never overlap and fit the load view.
-// ABOUTME: Also covers pantheon-pair counting, edge widths and their cap, and the sunflower the page uses for a selection.
+// ABOUTME: Also covers pair counting, edge widths, the selection sunflower and each pantheon's family layout.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  atlasBounds, homes, LABEL_DROP, LABEL_EM, labelBox, layoutAtlas, pairs, pairWidths, places, PAIR_MIN, RING,
-  roundelRadius, segmentDistance, sunflower, type Box, type Circle, type GraphFile, type Roundel,
+  atlasBounds, FAMILY_LIMIT, familyBounds, familyScale, homes, kinLinks, LABEL_DROP, LABEL_EM, labelBox, layoutAtlas,
+  layoutFamily, NAME_EM, NAME_MIN_PX, nameBox, pairs, pairWidths, places, PAIR_MIN, RING, roundelRadius,
+  segmentDistance, sunflower, type Box, type Circle, type GraphFile, type Kin, type Roundel,
 } from '../src/layout.ts';
 
 const graph = JSON.parse(readFileSync(new URL('../../data/graph.json', import.meta.url), 'utf8')) as GraphFile;
@@ -169,5 +170,88 @@ describe('sunflower', () => {
     const dist = (k: string) => Math.hypot(pos.get(k)!.x - c.x, pos.get(k)!.y - c.y);
     for (const k of pos.keys()) expect(dist(k)).toBeLessThan(c.r);
     expect(dist('odin')).toBeLessThan(dist('baldr'));
+  });
+});
+
+/** A pantheon's family core as the PANTHEON_FAMILY statement picks it: kin first, the best known first. */
+function familyCore(pantheon: string): Kin[] {
+  const members = new Set(graph.rels.filter((r) => r.type === 'MEMBER_OF' && r.end === pantheon).map((r) => r.start));
+  const fam = graph.rels.filter((r) => (r.type === 'PARENT_OF' || r.type === 'SPOUSE_OF')
+    && members.has(r.start) && members.has(r.end));
+  const kin = new Set(fam.flatMap((r) => [r.start, r.end]));
+  const fig = new Map(graph.nodes.filter((n) => members.has(n.key)).map((n) => [n.key, n.props]));
+  const fame = (k: string) => Number(fig.get(k)!.sitelinks ?? 0);
+  const name = (k: string) => String(fig.get(k)!.name);
+  const core = [...members]
+    .sort((a, b) => Number(kin.has(b)) - Number(kin.has(a)) || fame(b) - fame(a)
+      || (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : a < b ? -1 : 1))
+    .slice(0, FAMILY_LIMIT);
+  const inCore = new Set(core);
+  const out = (type: string, k: string) =>
+    fam.filter((r) => r.type === type && r.start === k && inCore.has(r.end)).map((r) => r.end);
+  return core.map((k) => ({ key: k, name: name(k), fame: fame(k), children: out('PARENT_OF', k), consorts: out('SPOUSE_OF', k) }));
+}
+
+const pantheonKeys = graph.nodes.filter((n) => n.label === 'Pantheon').map((n) => n.key);
+
+describe('layoutFamily', () => {
+  const greek = familyCore('greek');
+  const drawn = layoutFamily(greek);
+
+  it('draws the Greek core: Zeus among as many figures as the view holds, joined by family links', () => {
+    expect(greek).toHaveLength(FAMILY_LIMIT);
+    expect(greek.map((k) => k.name)).toContain('Zeus');
+    expect(drawn.map((n) => n.key).sort()).toEqual(greek.map((k) => k.key).sort());
+    expect(kinLinks(greek).length).toBeGreaterThan(FAMILY_LIMIT);
+  });
+
+  it('gives every Greek figure a distinct position and no two name boxes overlapping', () => {
+    expect(new Set(drawn.map((n) => `${n.x},${n.y}`)).size).toBe(drawn.length);
+    for (let i = 0; i < drawn.length; i++) {
+      expect(drawn[i].label).toEqual(nameBox(drawn[i].x, drawn[i].y, drawn[i].text));
+      for (let j = i + 1; j < drawn.length; j++) {
+        expect(boxesMeet(drawn[i].label, drawn[j].label), `${drawn[i].text} and ${drawn[j].text}`).toBe(false);
+      }
+    }
+  });
+
+  it('lays out every pantheon without overlap, its names at 12 px or more on the 1440x900 canvas', () => {
+    for (const key of pantheonKeys) {
+      const core = familyCore(key);
+      if (!core.length) continue;
+      const names = layoutFamily(core);
+      for (let i = 0; i < names.length; i++) {
+        for (let j = i + 1; j < names.length; j++) {
+          expect(boxesMeet(names[i].label, names[j].label), `${key}: ${names[i].text} and ${names[j].text}`).toBe(false);
+        }
+      }
+      const scale = familyScale(familyBounds(names), CANVAS.w, CANVAS.h, CANVAS.pad);
+      expect(NAME_EM * scale, key).toBeGreaterThanOrEqual(NAME_MIN_PX);
+    }
+  });
+
+  it('sets a child below its parent on most Greek parent links', () => {
+    const at = new Map(drawn.map((n) => [n.key, n]));
+    const parent = kinLinks(greek).filter((l) => l.rel === 'PARENT_OF');
+    const below = parent.filter((l) => at.get(l.e)!.y > at.get(l.s)!.y);
+    expect(below.length / parent.length).toBeGreaterThan(0.8);
+  });
+
+  it('gives the same drawing for the same family', () => {
+    expect(layoutFamily(greek)).toEqual(drawn);
+  });
+});
+
+describe('kinLinks', () => {
+  it('keeps each link once, inside the core, parents first', () => {
+    const kin: Kin[] = [
+      { key: 'zeus', name: 'Zeus', fame: 9, children: ['hermes', 'heracles'], consorts: ['hera'] },
+      { key: 'hera', name: 'Hera', fame: 8, children: [], consorts: ['zeus'] },
+      { key: 'hermes', name: 'Hermes', fame: 7, children: [], consorts: [] },
+    ];
+    expect(kinLinks(kin)).toEqual([
+      { s: 'zeus', e: 'hermes', rel: 'PARENT_OF' },
+      { s: 'zeus', e: 'hera', rel: 'SPOUSE_OF' },
+    ]);
   });
 });

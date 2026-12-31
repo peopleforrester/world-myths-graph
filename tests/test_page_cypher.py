@@ -26,6 +26,7 @@ PARAMS = {
     "FAMILY_PATH": {"from": "Q122248", "to": "Q41484"},
     "ROLE_MOTIF": {"key": "sun"},
     "STORY_MOTIF": {"key": "flood"},
+    "PANTHEON_FAMILY": {"key": "greek"},
 }
 
 
@@ -117,3 +118,21 @@ def test_zeus_card_tells_the_two_sarpedons_apart(page_db):
     sarpedons = [c for c in card["children"] if c["name"] == "Sarpedon"]
     assert {c["key"] for c in sarpedons} == {"Q762520", "Q917719"}
     assert len({c["description"] for c in sarpedons}) == 2
+
+
+def test_greek_family_holds_zeus_and_only_greek_members(page_db):
+    db, q, _ = page_db
+    fixture = json.loads(FIXTURE.read_text())
+    name = {n["key"]: n["props"]["name"] for n in fixture["nodes"] if n["label"] == "Figure"}
+    greek = {r["start"] for r in fixture["rels"] if r["type"] == "MEMBER_OF" and r["end"] == "greek"}
+    family = rows(db, q["PANTHEON_FAMILY"], PARAMS["PANTHEON_FAMILY"])
+    keys = {f["key"] for f in family}
+    assert "Zeus" in {f["name"] for f in family}
+    assert keys == greek
+    # Heracles is Zeus's son and homed Greek in the fixture, but no member of the pantheon, so the view leaves him out.
+    assert "Heracles" in {name[r["end"]] for r in fixture["rels"] if r["type"] == "PARENT_OF"}
+    zeus = next(f for f in family if f["name"] == "Zeus")
+    assert sorted(name[k] for k in zeus["children"]) == ["Hermes"]
+    assert [name[k] for k in zeus["consorts"]] == ["Hera"]
+    for f in family:
+        assert set(f["children"]) | set(f["consorts"]) <= keys, f

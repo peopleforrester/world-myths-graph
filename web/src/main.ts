@@ -1,4 +1,4 @@
-// ABOUTME: The explorer page: splash, the painted atlas of pantheons and their shared-figure edges, views and the card.
+// ABOUTME: The explorer page: splash, the painted atlas of pantheons, a pantheon's family tree, views and the card.
 // ABOUTME: Every figure, link and list on screen comes from Cypher run by Relate inside this page.
 import '@fontsource/grenze-gotisch/600.css';
 import '@fontsource/grenze-gotisch/800.css';
@@ -12,7 +12,10 @@ import { pathCurved, pathLine } from 'sigma/rendering';
 
 import { CONTINENT_COLOR, GOLD, nodeSize } from './palette.ts';
 import { Engine, type Envelope } from './engine.ts';
-import { atlasBounds, labelBox, LABEL_EM, pairWidths, type Pair, type Roundel } from './layout.ts';
+import {
+  atlasBounds, FAMILY_LIMIT, familyBounds, familyScale, kinLinks, labelBox, LABEL_EM, layoutFamily, NAME_EM, pairWidths,
+  type Kin, type Named, type Pair, type Roundel,
+} from './layout.ts';
 import * as Q from './queries.ts';
 
 type Row = Record<string, unknown>;
@@ -164,9 +167,14 @@ async function buildAtlas(): Promise<Shown> {
   renderer.setCustomBBox(atlasBounds(roundels));
   buildRoundels(pairs, widths);
   renderer.on('clickNode', ({ node }) => void switchView({ card: node }));
-  renderer.on('clickStage', () => clearFocus());
+  renderer.on('clickStage', ({ event }) => {
+    const hit = roundelAt(event.x, event.y);
+    if (hit) void switchView({ pantheon: hit });
+    else clearFocus();
+  });
   renderer.on('enterNode', () => ($('#atlas').style.cursor = 'pointer'));
   renderer.on('leaveNode', () => ($('#atlas').style.cursor = ''));
+  renderer.on('moveBody', ({ event }) => ($('#atlas').style.cursor = roundelAt(event.x, event.y) ? 'pointer' : ''));
   renderer.on('afterProcess', countDrawn);
   renderer.on('afterRender', placeRoundels);
   renderer.refresh();
@@ -208,6 +216,23 @@ function buildRoundels(pairs: Pair[], widths: Map<string, number>) {
     el.innerHTML = `<span class="roundel-name">${esc(p.name)}</span>`;
     layer.appendChild(el);
   }
+}
+
+/** The pantheon whose roundel or label is under a point of the atlas canvas, if it has art and is shown. */
+function roundelAt(x: number, y: number): string | null {
+  if (!renderer) return null;
+  const unit = Math.abs(renderer.graphToViewport({ x: 1, y: 0 }).x - renderer.graphToViewport({ x: 0, y: 0 }).x);
+  // Labels are measured on the page; sigma gives the point relative to the canvas.
+  const box = $('#atlas').getBoundingClientRect();
+  const [px, py] = [x + box.left, y + box.top];
+  for (const p of pantheons.values()) {
+    if (!p.art || state.hidden.has(p.continent)) continue;
+    const c = renderer.graphToViewport({ x: p.x, y: p.y });
+    if (Math.hypot(x - c.x, y - c.y) <= p.r * unit) return p.key;
+    const label = document.querySelector(`.roundel[data-key="${p.key}"] .roundel-name`)?.getBoundingClientRect();
+    if (label && px >= label.left && px <= label.right && py >= label.top && py <= label.bottom) return p.key;
+  }
+  return null;
 }
 
 function placeRoundels() {
@@ -354,8 +379,9 @@ function wireSearch(input: HTMLInputElement, list: HTMLElement, pick: (row: Row)
 type Mode = 'atlas' | 'bridges' | 'motifs' | 'path';
 type Change =
   | { mode: Mode } // a mode button
+  | { pantheon: string } // a roundel click: that pantheon's family
   | { pick: () => Promise<Shown | null> | Shown | null } // a sidebar pick: a bridge, a motif, a family path
-  | { card: string }; // a search pick, a canvas click or a chip: open that figure's card
+  | { card: string }; // a search pick, a canvas click, a family name or a chip: open that figure's card
 
 // Each mode draws its sidebar and returns the Cypher behind it.
 const modes: Record<Mode, () => Promise<Shown> | Shown> = {
@@ -372,12 +398,14 @@ async function switchView(change: Change) {
     return;
   }
   $('#card').classList.remove('open');
-  if ('mode' in change) {
+  if ('mode' in change || 'pantheon' in change) {
+    const mode = 'mode' in change ? change.mode : null;
     document.querySelectorAll('.view').forEach((v) =>
-      v.setAttribute('aria-pressed', String(v.getAttribute('data-view') === change.mode)));
+      v.setAttribute('aria-pressed', String(v.getAttribute('data-view') === mode)));
     highlightRoundels(null);
     setFocus(null);
-    base = await modes[change.mode]();
+    document.body.classList.remove('family');
+    base = 'mode' in change ? await modes[change.mode]() : await showPantheon(change.pantheon);
   } else {
     const shown = await change.pick();
     if (!shown) return;
@@ -440,6 +468,80 @@ async function showMotif(key: string, type: string): Promise<Shown> {
     if (out) out.innerHTML = `<ol class="tellings">${[...byHome].map(([h, fs]) => `<li><b>${esc(pantheons.get(h)?.name ?? h)}</b> ${fs.slice(0, 6).map(chip).join('')}</li>`).join('')}</ol>`;
     flyTo(rows.map((r) => String(r.key)));
     return { statements: [Q.ROLE_MOTIF], params: { key }, runs: [run] };
+  }
+}
+
+// ---------- A pantheon's family ----------
+let family: { names: Named[]; links: SVGLineElement[] } | null = null;
+
+async function showPantheon(key: string): Promise<Shown> {
+  const params = { key };
+  const run = await engine.query(Q.PANTHEON_FAMILY, params);
+  const kin: Kin[] = run.rows.map((r) => ({
+    key: String(r.key), name: String(r.name), fame: Number(r.fame ?? 0),
+    children: (r.children as string[]).map(String), consorts: (r.consorts as string[]).map(String),
+  }));
+  const p = pantheons.get(key);
+  const color = CONTINENT_COLOR[p?.continent ?? ''] ?? GOLD;
+  const links = kinLinks(kin);
+  const names = kin.length ? layoutFamily(kin) : [];
+  const layer = $('#family');
+  layer.style.setProperty('--glow', color);
+  layer.querySelectorAll('.family-name').forEach((el) => el.remove());
+  const svg = $('#family-links');
+  svg.innerHTML = '';
+  const lines = links.map((l) => {
+    const el = document.createElementNS(SVG, 'line');
+    el.dataset.s = l.s;
+    el.dataset.e = l.e;
+    el.classList.add(l.rel === 'PARENT_OF' ? 'parent' : 'consort');
+    svg.appendChild(el);
+    return el;
+  });
+  for (const n of names) {
+    const b = document.createElement('button');
+    b.className = 'family-name';
+    b.dataset.key = n.key;
+    b.textContent = n.text;
+    b.onclick = () => void switchView({ card: n.key });
+    layer.appendChild(b);
+  }
+  family = { names, links: lines };
+  document.body.classList.add('family');
+  placeFamily();
+  $('#panel').innerHTML = `<button class="back" id="family-back">Back to the atlas</button>
+    <h2>${esc(p?.name ?? key)}</h2>
+    <p class="lede">${kin.length >= FAMILY_LIMIT
+      ? `The ${kin.length} best known members of the pantheon, those with family in it first.`
+      : `Every member of the pantheon, ${kin.length} in all.`} Solid lines join a parent to a child, dashed lines join consorts. Pick a name for its card.</p>`;
+  $('#family-back').onclick = () => void switchView({ mode: 'atlas' });
+  return { statements: [Q.PANTHEON_FAMILY], params, runs: [run] };
+}
+
+/** Fit the family to the stage: every name and link scaled together, names no larger than FAMILY_MAX_SCALE allows. */
+function placeFamily() {
+  if (!family || !document.body.classList.contains('family') || !family.names.length) return;
+  const layer = $('#family');
+  const b = familyBounds(family.names);
+  const s = familyScale(b, layer.clientWidth, layer.clientHeight, 40);
+  const ox = layer.clientWidth / 2 - s * (b.x[0] + b.x[1]) / 2;
+  const oy = layer.clientHeight / 2 - s * (b.y[0] + b.y[1]) / 2;
+  layer.style.setProperty('--name', `${(NAME_EM * s).toFixed(2)}px`);
+  const at = new Map(family.names.map((n) => [n.key, n]));
+  for (const el of layer.querySelectorAll<HTMLElement>('.family-name')) {
+    const n = at.get(el.dataset.key!)!;
+    el.style.left = `${ox + s * n.label.x0}px`;
+    el.style.top = `${oy + s * n.label.y0}px`;
+    el.style.width = `${s * (n.label.x1 - n.label.x0)}px`;
+    el.style.height = `${s * (n.label.y1 - n.label.y0)}px`;
+  }
+  for (const el of family.links) {
+    const a = at.get(el.dataset.s!)!;
+    const z = at.get(el.dataset.e!)!;
+    el.setAttribute('x1', (ox + s * a.x).toFixed(1));
+    el.setAttribute('y1', (oy + s * a.y).toFixed(1));
+    el.setAttribute('x2', (ox + s * z.x).toFixed(1));
+    el.setAttribute('y2', (oy + s * z.y).toFixed(1));
   }
 }
 
@@ -513,6 +615,7 @@ function wireUi() {
     }
   });
   $('#card-close').onclick = () => clearFocus();
+  window.addEventListener('resize', placeFamily);
   $('#cypher-toggle').onclick = () => $('#cypher').classList.toggle('open');
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearFocus(); });
 }

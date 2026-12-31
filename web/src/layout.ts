@@ -1,5 +1,5 @@
-// ABOUTME: Pure layout for the atlas: one roundel per pantheon on a continent board, labels kept clear by collision.
-// ABOUTME: The build bakes the positions; the page fits its camera to atlasBounds and sizes pair edges with pairWidths.
+// ABOUTME: Pure layout for the atlas (one roundel per pantheon on a continent board) and a pantheon's family view.
+// ABOUTME: The build bakes atlas positions; the page lays out a family itself and fits it with familyScale.
 
 export interface GraphFile {
   nodes: { label: string; key: string; props: Record<string, unknown> }[];
@@ -198,7 +198,7 @@ function clashes(a: Roundel, b: Roundel, gap: number): Vec[] {
   return out;
 }
 
-function move(n: Roundel, dx: number, dy: number) {
+function move(n: { x: number; y: number; label: Box }, dx: number, dy: number) {
   n.x += dx;
   n.y += dy;
   n.label = { x0: n.label.x0 + dx, x1: n.label.x1 + dx, y0: n.label.y0 + dy, y1: n.label.y1 + dy };
@@ -395,4 +395,158 @@ export function sunflower(center: Circle, ranked: string[]): Map<string, { x: nu
     out.set(key, { x: center.x + r * Math.cos(t), y: center.y + r * Math.sin(t) });
   });
   return out;
+}
+
+/** How many of a pantheon's figures the family view draws: the most a 1440x900 window shows at a readable size. */
+export const FAMILY_LIMIT = 60;
+/** A family name's font size in layout units; at a fit of 1 the page draws it at this many pixels. */
+export const NAME_EM = 14;
+/** The smallest a family name may be drawn, in pixels, and the most the page enlarges a small family. */
+export const NAME_MIN_PX = 12;
+export const FAMILY_MAX_SCALE = 1.2;
+/** Clear space the family layout keeps between any two name boxes. */
+export const NAME_GAP = 8;
+/** Edge length a family link settles toward, and how far a child sits below its parent at least. */
+const KIN_REST = 130;
+const KIN_DROP = 70;
+
+/** One figure of a pantheon's family core, with the children and consorts it has inside that core. */
+export interface Kin {
+  key: string;
+  name: string;
+  fame: number;
+  children: string[];
+  consorts: string[];
+}
+
+/** A drawn family name: its center and its pill-shaped box, in layout units with y growing downward. */
+export interface Named {
+  key: string;
+  text: string;
+  x: number;
+  y: number;
+  label: Box;
+}
+
+/** A family link to draw: a parent to a child, or two consorts. */
+export interface KinLink {
+  s: string;
+  e: string;
+  rel: 'PARENT_OF' | 'SPOUSE_OF';
+}
+
+/** The box a family name takes, centered on its point; style.css draws `.family-name` to match. */
+export function nameBox(x: number, y: number, text: string): Box {
+  const w = (labelWidthEm(text) + LABEL_PAD) * NAME_EM;
+  const h = LABEL_HEIGHT * NAME_EM;
+  return { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 };
+}
+
+/** Each family link once, both ends in the core, parent links ahead of consort links. */
+export function kinLinks(kin: Kin[]): KinLink[] {
+  const keys = new Set(kin.map((k) => k.key));
+  const seen = new Set<string>();
+  const out: KinLink[] = [];
+  for (const rel of ['PARENT_OF', 'SPOUSE_OF'] as const) {
+    for (const k of kin) {
+      for (const o of rel === 'PARENT_OF' ? k.children : k.consorts) {
+        const id = rel === 'PARENT_OF' ? `${k.key}>${o}` : [k.key, o].sort().join('=');
+        if (!keys.has(o) || o === k.key || seen.has(id)) continue;
+        seen.add(id);
+        out.push({ s: k.key, e: o, rel });
+      }
+    }
+  }
+  return out;
+}
+
+/** Pairs of family names whose boxes overlap; empty when the family view is clean. */
+export function nameOverlaps(names: Named[]): [string, string][] {
+  const out: [string, string][] = [];
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      if (boxPush(names[i].label, names[j].label, 0)) out.push([names[i].key, names[j].key]);
+    }
+  }
+  return out;
+}
+
+/**
+ * Lay a pantheon's family out as a node-link drawing of its names: the best known start at the center,
+ * links pull kin together, a child settles below its parents, every name pushes the others off, and a weak
+ * pull to the center keeps the drawing compact. Deterministic, and throws rather than return overlapping names.
+ */
+export function layoutFamily(kin: Kin[]): Named[] {
+  const ranked = [...kin].sort((a, b) => b.fame - a.fame || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+  const nodes: Named[] = ranked.map((k, i) => {
+    const r = 46 * Math.sqrt(i + 0.5);
+    const x = 1.4 * r * Math.cos(i * GOLDEN_ANGLE);
+    const y = r * Math.sin(i * GOLDEN_ANGLE);
+    return { key: k.key, text: k.name, x, y, label: nameBox(x, y, k.name) };
+  });
+  const at = new Map(nodes.map((n) => [n.key, n]));
+  const links = kinLinks(ranked).map((l) => ({ ...l, a: at.get(l.s)!, b: at.get(l.e)! }));
+  for (let it = 0; it < 500; it++) {
+    for (const n of nodes) move(n, -n.x * 0.005, -n.y * 0.008);
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const [a, b] = [nodes[i], nodes[j]];
+        const dx = b.x - a.x || 1;
+        const dy = b.y - a.y;
+        const d2 = Math.max(dx * dx + dy * dy, 100);
+        if (d2 > 400 * 400) continue;
+        const k = 3200 / d2;
+        move(a, -dx * k / Math.sqrt(d2), -dy * k / Math.sqrt(d2));
+        move(b, dx * k / Math.sqrt(d2), dy * k / Math.sqrt(d2));
+      }
+    }
+    for (const { a, b, rel } of links) {
+      const d = Math.max(Math.hypot(b.x - a.x, b.y - a.y), 1);
+      const k = 0.04 * (d - KIN_REST) / d;
+      move(a, (b.x - a.x) * k, (b.y - a.y) * k);
+      move(b, (a.x - b.x) * k, (a.y - b.y) * k);
+      const short = KIN_DROP - (b.y - a.y);
+      if (rel === 'PARENT_OF' && short > 0) {
+        move(a, 0, -short * 0.05);
+        move(b, 0, short * 0.05);
+      }
+    }
+    separateNames(nodes);
+  }
+  for (let it = 0; it < 400 && separateNames(nodes); it++);
+  const left = nameOverlaps(nodes.map((n) => ({ ...n, label: nameBox(n.x, n.y, n.text) })));
+  if (left.length) throw new Error(`family layout left overlaps: ${left.map((p) => p.join('/')).join(', ')}`);
+  const round = (v: number) => Math.round(v * 10) / 10;
+  return nodes.map((n) => {
+    const [x, y] = [round(n.x), round(n.y)];
+    return { key: n.key, text: n.text, x, y, label: nameBox(x, y, n.text) };
+  });
+}
+
+function separateNames(nodes: Named[]): boolean {
+  let moved = false;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const push = boxPush(nodes[i].label, nodes[j].label, NAME_GAP);
+      if (!push) continue;
+      move(nodes[i], -push[0] / 2, -push[1] / 2);
+      move(nodes[j], push[0] / 2, push[1] / 2);
+      moved = true;
+    }
+  }
+  return moved;
+}
+
+/** The box around every name of a family. */
+export function familyBounds(names: Named[]): Bounds {
+  const xs = names.flatMap((n) => [n.label.x0, n.label.x1]);
+  const ys = names.flatMap((n) => [n.label.y0, n.label.y1]);
+  return { x: [Math.min(...xs), Math.max(...xs)], y: [Math.min(...ys), Math.max(...ys)] };
+}
+
+/** The scale that fits a family into a stage of the given size less its padding, never past FAMILY_MAX_SCALE. */
+export function familyScale(b: Bounds, width: number, height: number, pad: number): number {
+  const w = Math.max(b.x[1] - b.x[0], 1);
+  const h = Math.max(b.y[1] - b.y[0], 1);
+  return Math.min(FAMILY_MAX_SCALE, (width - 2 * pad) / w, (height - 2 * pad) / h);
 }
