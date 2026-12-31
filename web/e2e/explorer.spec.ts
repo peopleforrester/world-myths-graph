@@ -54,6 +54,8 @@ test('two children with one name get distinct chips that each open their own car
 
   const children = page.locator('#card .chips[data-rel="children"] .chip');
   await expect(children.filter({ hasText: 'Sarpedon' })).toHaveCount(2);
+  // innerText is empty while the card is still hidden at the start of its slide in.
+  await expect(page.locator('#card')).toBeVisible();
   const texts = await children.allInnerTexts();
   expect(new Set(texts).size).toBe(texts.length);
 

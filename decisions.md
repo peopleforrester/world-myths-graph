@@ -147,3 +147,21 @@ names and its line and dims the rest; it no longer moves the atlas camera.
   collision, like the family layout, and throws on any overlap. The page fits it
   with the family view's fitting code (`placeNames`), so both views keep names at
   12 px or more on a 1440x900 window.
+
+## 2026-12-31 · E2E specs read their expectations from the snapshot under test (#30)
+
+CI builds the snapshot from `tests/fixtures/graph.json` before Playwright runs,
+and the E2E command in AGENTS.md runs on the committed full snapshot. The
+pantheon and Bridges specs hard-coded counts and Wikidata keys from the full
+graph (more than 20 Greek names, 60 bridges, Thor at Q42952), so they failed in
+CI on the fixture's 20 figures.
+
+- Every spec reads `public/data/myths-snapshot.json` for its counts and keys, as
+  the atlas spec does: the family draws as many names as there are Greek
+  members up to `FAMILY_LIMIT`, Bridges lists as many rows as there are cross
+  `SAME_FIGURE_AS` links up to 60, and Zeus and Jupiter are found by name.
+- The family spec checks the drawn lines against the snapshot's `PARENT_OF`
+  and `SPOUSE_OF` links among the drawn names, which holds on any graph.
+- A test that reads `innerText` from the figure card first waits for the card
+  to be visible. The card starts its slide in hidden, and `innerText` of hidden
+  text is empty, so the namesake test failed whenever two workers slowed it.

@@ -1,10 +1,23 @@
 // ABOUTME: End-to-end test of the Bridges view at 1440x900 in Chrome: the canvas draws only the bridged figures.
 // ABOUTME: Checks one line per BRIDGES row, readable sans-serif names apart, a picked pair in focus and no stale card.
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 import * as Q from '../src/queries.ts';
 
 interface Rect { key: string; left: number; top: number; right: number; bottom: number }
+interface Figure { key: string; name: string }
+interface Same { s: string; e: string; cross?: boolean }
+
+// Counts and keys come from the snapshot under test, so the spec holds on the full graph and on the test fixture.
+const snapshot = JSON.parse(readFileSync('public/data/myths-snapshot.json', 'utf8'));
+const nameOf = new Map<string, string>((snapshot.nodes.Figure as Figure[]).map((f) => [f.key, f.name]));
+const roundelCount = snapshot.nodes.Culture.filter((c: { x?: number }) => c.x !== undefined).length;
+const crossRows = (snapshot.rels.SAME_FIGURE_AS as Same[]).filter((r) => r.cross);
+const bridgeRows = Math.min(60, crossRows.length);
+const zeusJupiter = crossRows.find((r) => nameOf.get(r.s) === 'Zeus' && nameOf.get(r.e) === 'Jupiter');
+if (!zeusJupiter) throw new Error('the snapshot under test has no Zeus to Jupiter bridge');
+const [zeus, jupiter] = [zeusJupiter.s, zeusJupiter.e];
 
 const rectsMeet = (a: Rect, b: Rect) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -26,7 +39,7 @@ test('Bridges draws only the bridged figures, one line per pair, and a pick focu
     roundels: [...document.querySelectorAll<HTMLElement>('.roundel:not(.off)')].map((el) => el.dataset.key!),
     figuresDrawn: document.querySelector<HTMLElement>('#atlas')!.dataset.figuresDrawn,
   }));
-  expect(atlas.roundels.length).toBeGreaterThan(30);
+  expect(atlas.roundels.length).toBe(roundelCount);
   expect(atlas.figuresDrawn).toBe('0');
 
   await page.locator('#search').fill('Zeus');
@@ -62,7 +75,7 @@ test('Bridges draws only the bridged figures, one line per pair, and a pick focu
     };
   });
 
-  expect(seen.listed.length).toBe(60);
+  expect(seen.listed.length).toBe(bridgeRows);
   const listedFigures = [...new Set(seen.listed.flat())].sort();
   const drawn = seen.names.map((n) => n.key).sort();
   expect(drawn).toEqual(listedFigures);
@@ -89,26 +102,29 @@ test('Bridges draws only the bridged figures, one line per pair, and a pick focu
   }
 
   // A card opened on the canvas does not outlive the next pick.
-  await page.locator('.being[data-key="Q42952"]').click();
-  await expect(page.locator('#card h2')).toHaveText('Thor');
-  await page.locator('.bridge[data-a="Q34201"][data-b="Q4649"]').click();
+  const other = drawn.find((k) => k !== zeus && k !== jupiter);
+  if (!other) throw new Error('Bridges draws no figure outside the Zeus and Jupiter pair');
+  await page.locator(`.being[data-key="${other}"]`).click();
+  await expect(page.locator('#card h2')).toHaveText(nameOf.get(other)!);
+  const pair = page.locator(`.bridge[data-a="${zeus}"][data-b="${jupiter}"]`);
+  await pair.click();
   await expect(page.locator('#card')).toBeHidden();
   await expect.poll(() => page.locator('#cypher-text').textContent()).toBe(Q.BRIDGES);
 
-  await expect(page.locator('.bridge[data-a="Q34201"][data-b="Q4649"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pair).toHaveAttribute('aria-pressed', 'true');
   const on = page.locator('.being.on');
   await expect(on).toHaveCount(2);
-  expect((await on.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).sort()).toEqual(['Q34201', 'Q4649']);
+  expect((await on.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).sort()).toEqual([zeus, jupiter].sort());
   await expect(page.locator('#bridge-links line.on')).toHaveCount(1);
-  await expect(page.locator('#bridge-links line.on')).toHaveAttribute('data-s', 'Q34201');
-  await expect(page.locator('#bridge-links line.on')).toHaveAttribute('data-e', 'Q4649');
-  await expect.poll(() => page.locator('.being[data-key="Q42952"]').evaluate((el) => Number(getComputedStyle(el).opacity)))
+  await expect(page.locator('#bridge-links line.on')).toHaveAttribute('data-s', zeus);
+  await expect(page.locator('#bridge-links line.on')).toHaveAttribute('data-e', jupiter);
+  await expect.poll(() => page.locator(`.being[data-key="${other}"]`).evaluate((el) => Number(getComputedStyle(el).opacity)))
     .toBeLessThan(0.5);
-  await expect.poll(() => page.locator('.being[data-key="Q34201"]').evaluate((el) => Number(getComputedStyle(el).opacity)))
+  await expect.poll(() => page.locator(`.being[data-key="${zeus}"]`).evaluate((el) => Number(getComputedStyle(el).opacity)))
     .toBe(1);
 
   // The focused line runs from Zeus's name to Jupiter's.
-  const ends = await page.evaluate(() => {
+  const ends = await page.evaluate((keys) => {
     const center = (k: string) => {
       const b = document.querySelector(`.being[data-key="${k}"]`)!.getBoundingClientRect();
       return [b.left + b.width / 2, b.top + b.height / 2];
@@ -116,9 +132,9 @@ test('Bridges draws only the bridged figures, one line per pair, and a pick focu
     const o = document.querySelector('#bridge-links')!.getBoundingClientRect();
     const l = document.querySelector<SVGLineElement>('#bridge-links line.on')!;
     const at = (n: string) => Number(l.getAttribute(n));
-    return { zeus: center('Q34201'), jupiter: center('Q4649'),
+    return { zeus: center(keys.zeus), jupiter: center(keys.jupiter),
       line: [o.left + at('x1'), o.top + at('y1'), o.left + at('x2'), o.top + at('y2')] };
-  });
+  }, { zeus, jupiter });
   expect(Math.hypot(ends.line[0] - ends.zeus[0], ends.line[1] - ends.zeus[1])).toBeLessThan(2);
   expect(Math.hypot(ends.line[2] - ends.jupiter[0], ends.line[3] - ends.jupiter[1])).toBeLessThan(2);
   await page.screenshot({ path: test.info().outputPath('bridges-zeus-jupiter.png') });
