@@ -176,3 +176,24 @@ the card while it is open.
   Norse to about 9.1 px, Chinese to 9.4 px, Aztec to 9.8 px, Roman to 11.0 px.
   That needs a taller layout for the narrower stage or a narrower card, and is
   left to its own issue.
+
+## 2026-12-31 · 2.2 · Every family stays at 12 px beside the open card (#32)
+
+The family layout now comes out about as tall as it is wide. Its starting spiral
+is round, and the pull toward the center is twice as strong across as down; it
+was the other way round, which drew wide families. Every pantheon on
+data/graph.json now fits the 692 px stage left of an open card at 13.3 px or
+more on a 1440x900 window (Aztec is the smallest), and the closed view keeps
+every family at 12 px or more.
+
+- One shape serves both stages, so the names keep their places when a card
+  opens and the drawing only moves and shrinks. A second layout for the narrower
+  stage would rearrange every name under the reader's pointer as the card opens.
+- The card keeps its 380 px width; a narrower card alone could not bring Norse
+  from 9.1 px to 12 px.
+- With the card shut, the wide stage now leaves space at the sides of the
+  drawing, and some large families draw a little smaller than before. The
+  smallest is Chinese at 15.0 px, down from 15.5 px.
+- fitView in layout.ts holds the page's fit, so the unit test checks every
+  pantheon's names land left of the card with the same arithmetic the page uses.
+  The end-to-end test opens a card in every pantheon's family in Chrome.

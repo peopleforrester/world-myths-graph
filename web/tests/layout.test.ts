@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  atlasBounds, beingBox, type Chain, FAMILY_LIMIT, familyBounds, familyScale, homes, kinLinks, LABEL_DROP, LABEL_EM, labelBox,
+  atlasBounds, beingBox, type Chain, FAMILY_LIMIT, familyBounds, familyScale, fitView, homes, kinLinks, LABEL_DROP, LABEL_EM, labelBox,
   layoutAtlas, layoutBridges, layoutChain, layoutFamily, layoutTiles, LINK_WORDS, NAME_EM, NAME_MIN_PX, nameBox, pairs, pairWidths, places, PAIR_MIN,
   RING, roundelRadius, segmentDistance, sunflower, tileBox, type BridgeRow, type Box, type Circle, type GraphFile, type Kin,
   type Roundel, type Tile, type TileInput,
@@ -17,6 +17,8 @@ const atlas = layoutAtlas(cultures, links);
 
 /** The atlas canvas at the default 1440x900 view: the window less the 350 px cartouche, and sigma's stage padding. */
 const CANVAS = { w: 1440 - 350, h: 900, pad: 40 };
+/** The same canvas with a figure card open: the card is 380 px wide, border included, and rests 18 px from the right. */
+const BESIDE_CARD = { ...CANVAS, w: CANVAS.w - 380 - 18 };
 const fitScale = () => {
   const b = atlasBounds(atlas);
   return Math.min((CANVAS.w - 2 * CANVAS.pad) / (b.x[1] - b.x[0]), (CANVAS.h - 2 * CANVAS.pad) / (b.y[1] - b.y[0]));
@@ -229,6 +231,26 @@ describe('layoutFamily', () => {
       const scale = familyScale(familyBounds(names), CANVAS.w, CANVAS.h, CANVAS.pad);
       expect(NAME_EM * scale, key).toBeGreaterThanOrEqual(NAME_MIN_PX);
     }
+  });
+
+  it('draws every pantheon beside an open figure card with its names at 12 px or more, all left of the card', () => {
+    expect(BESIDE_CARD.w).toBe(692);
+    let drawnFamilies = 0;
+    for (const key of pantheonKeys) {
+      const core = familyCore(key);
+      if (!core.length) continue;
+      drawnFamilies++;
+      const names = layoutFamily(core);
+      const { s, ox, oy } = fitView(familyBounds(names), BESIDE_CARD.w, BESIDE_CARD.h, BESIDE_CARD.pad);
+      expect(NAME_EM * s, key).toBeGreaterThanOrEqual(NAME_MIN_PX);
+      for (const n of names) {
+        const [left, right] = [ox + s * n.label.x0, ox + s * n.label.x1];
+        const [top, bottom] = [oy + s * n.label.y0, oy + s * n.label.y1];
+        expect(left >= 0 && right <= BESIDE_CARD.w && top >= 0 && bottom <= BESIDE_CARD.h,
+          `${key}: ${n.text} at ${left.toFixed(0)}..${right.toFixed(0)} clear of the card at ${BESIDE_CARD.w}`).toBe(true);
+      }
+    }
+    expect(drawnFamilies).toBe(pantheonKeys.length);
   });
 
   it('sets a child below its parent on most Greek parent links', () => {

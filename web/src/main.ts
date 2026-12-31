@@ -13,7 +13,7 @@ import { pathCurved, pathLine } from 'sigma/rendering';
 import { CONTINENT_COLOR, GOLD, nodeSize } from './palette.ts';
 import { Engine, type Envelope } from './engine.ts';
 import {
-  atlasBounds, FAMILY_LIMIT, familyBounds, familyScale, kinLinks, labelBox, LABEL_EM, layoutBridges, layoutChain, layoutFamily,
+  atlasBounds, FAMILY_LIMIT, familyBounds, fitView, kinLinks, labelBox, LABEL_EM, layoutBridges, layoutChain, layoutFamily,
   layoutTiles, LINK_WORDS, NAME_EM, pairWidths, type BridgeRow, type Kin, type Named, type Pair, type Roundel, type TileInput,
 } from './layout.ts';
 import * as Q from './queries.ts';
@@ -606,16 +606,14 @@ function widthBesideCard(layer: HTMLElement): number {
   return free > width / 2 ? Math.min(width, free) : width;
 }
 
-/** Fit a name view to the stage while its body class is on, left of the figure card when it is open: names and links
- *  scaled together, no larger than FAMILY_MAX_SCALE allows. */
+/** Fit a name view to the stage with fitView while its body class is on, left of the figure card when it is open:
+ *  names and links scaled together, no larger than FAMILY_MAX_SCALE allows. */
 function placeNames(view: NameView | null, shown: string) {
   if (!view || !document.body.classList.contains(shown) || !view.names.length) return;
   const { layer } = view;
   const b = familyBounds(view.names);
   const width = widthBesideCard(layer);
-  const s = familyScale(b, width, layer.clientHeight, 40);
-  const ox = width / 2 - s * (b.x[0] + b.x[1]) / 2;
-  const oy = layer.clientHeight / 2 - s * (b.y[0] + b.y[1]) / 2;
+  const { s, ox, oy } = fitView(b, width, layer.clientHeight, 40);
   layer.style.setProperty('--name', `${(NAME_EM * s).toFixed(2)}px`);
   const at = new Map(view.names.map((n) => [n.key, n]));
   for (const el of layer.querySelectorAll<HTMLElement>(':scope > [data-key]')) {

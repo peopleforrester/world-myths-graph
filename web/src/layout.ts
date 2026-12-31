@@ -474,20 +474,22 @@ export function nameOverlaps(names: Named[]): [string, string][] {
 /**
  * Lay a pantheon's family out as a node-link drawing of its names: the best known start at the center,
  * links pull kin together, a child settles below its parents, every name pushes the others off, and a weak
- * pull to the center keeps the drawing compact. Deterministic, and throws rather than return overlapping names.
+ * pull to the center keeps the drawing compact. The pull is twice as strong across as down, so the drawing comes
+ * out about as tall as it is wide and fits the stage left of an open figure card as well as the whole stage.
+ * Deterministic, and throws rather than return overlapping names.
  */
 export function layoutFamily(kin: Kin[]): Named[] {
   const ranked = [...kin].sort((a, b) => b.fame - a.fame || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   const nodes: Named[] = ranked.map((k, i) => {
     const r = 46 * Math.sqrt(i + 0.5);
-    const x = 1.4 * r * Math.cos(i * GOLDEN_ANGLE);
+    const x = r * Math.cos(i * GOLDEN_ANGLE);
     const y = r * Math.sin(i * GOLDEN_ANGLE);
     return { key: k.key, text: k.name, x, y, label: nameBox(x, y, k.name) };
   });
   const at = new Map(nodes.map((n) => [n.key, n]));
   const links = kinLinks(ranked).map((l) => ({ ...l, a: at.get(l.s)!, b: at.get(l.e)! }));
   for (let it = 0; it < 500; it++) {
-    for (const n of nodes) move(n, -n.x * 0.005, -n.y * 0.008);
+    for (const n of nodes) move(n, -n.x * 0.012, -n.y * 0.006);
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
         const [a, b] = [nodes[i], nodes[j]];
@@ -564,6 +566,13 @@ export function familyScale(b: Bounds, width: number, height: number, pad: numbe
   const w = Math.max(b.x[1] - b.x[0], 1);
   const h = Math.max(b.y[1] - b.y[0], 1);
   return Math.min(FAMILY_MAX_SCALE, (width - 2 * pad) / w, (height - 2 * pad) / h);
+}
+
+/** How the page draws a name view in a stage of the given size: its familyScale, and the stage point the layout's
+ *  origin lands on so the drawing sits centered. A name at layout x lands at ox + s * x. */
+export function fitView(b: Bounds, width: number, height: number, pad: number): { s: number; ox: number; oy: number } {
+  const s = familyScale(b, width, height, pad);
+  return { s, ox: width / 2 - s * (b.x[0] + b.x[1]) / 2, oy: height / 2 - s * (b.y[0] + b.y[1]) / 2 };
 }
 
 /** One row of the BRIDGES statement: a figure and the figure another culture tells as the same being. */

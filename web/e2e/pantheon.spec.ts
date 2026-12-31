@@ -1,5 +1,5 @@
 // ABOUTME: End-to-end test of a pantheon's family view at 1440x900 in Chrome, opened by clicking its atlas roundel.
-// ABOUTME: Checks only that pantheon's members are drawn, readable sans-serif and apart, and a name opens its card clear of them, still readable.
+// ABOUTME: Checks only that pantheon's members are drawn, readable sans-serif and apart, and that in every pantheon a name opens its card clear of them, still readable.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
@@ -113,3 +113,50 @@ test('clicking the Greek roundel draws the Greek family, readable, and a name op
   await expect.poll(() => page.locator('#cypher-text').textContent()).toBe(atlas);
   expect(errors).toEqual([]);
 });
+
+for (const { key, name } of snapshot.nodes.Pantheon as { key: string; name: string }[]) {
+  test(`the ${name} family keeps its names at 12 px or more and clear of an open figure card`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto('./');
+    await expect(page.locator('#enter')).toBeEnabled();
+    await page.locator('#enter').click();
+    await expect(page.locator('body')).toHaveClass(/pairs-on/);
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+
+    const roundel = await page.locator(`.roundel[data-key="${key}"]`).boundingBox();
+    if (!roundel) throw new Error(`the ${name} roundel is not on screen`);
+    await page.mouse.click(roundel.x + roundel.width / 2, roundel.y + roundel.height / 2);
+    await expect(page.locator('body')).toHaveClass(/\bfamily\b/);
+    await expect(page.locator('#cypher-params')).toHaveText(JSON.stringify({ key }));
+    const shut = await page.locator('.family-name').count();
+    expect(shut, `${name} draws its family`).toBeGreaterThan(0);
+
+    await page.locator('.family-name').first().click();
+    await expect(page.locator('#card')).toHaveClass(/\bopen\b/);
+    await expect.poll(() => page.locator('#cypher-text').textContent()).toBe(Q.FIGURE_CARD);
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    const beside = await page.evaluate(() => {
+      const rect = (el: Element) => {
+        const b = el.getBoundingClientRect();
+        return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+      };
+      return {
+        card: rect(document.querySelector('#card')!),
+        stage: rect(document.querySelector('#family')!),
+        names: [...document.querySelectorAll<HTMLElement>('.family-name')].map((el) => ({
+          text: el.textContent!, size: parseFloat(getComputedStyle(el).fontSize), ...rect(el),
+        })),
+      };
+    });
+    expect(beside.names.length, `${name} keeps every name beside the card`).toBe(shut);
+    for (const n of beside.names) {
+      expect(n.size, `${n.text} at 12 px or more beside the card`).toBeGreaterThanOrEqual(12);
+      expect(rectsMeet(n, beside.card), `${n.text} clear of the card`).toBe(false);
+      expect(n.left >= beside.stage.left && n.top >= beside.stage.top && n.bottom <= beside.stage.bottom,
+        `${n.text} inside the stage`).toBe(true);
+    }
+    expect(errors).toEqual([]);
+  });
+}
