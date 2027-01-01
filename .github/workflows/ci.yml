@@ -1,4 +1,4 @@
-# ABOUTME: CI for the loader (ruff, pytest) and the explorer (types, unit tests, Cypher on Relate, Chrome e2e).
+# ABOUTME: CI for the loader (ruff, pytest), the round trip on Neo4j, and the explorer (types, Cypher, Chrome e2e).
 # ABOUTME: The page-Cypher test needs Node 26 to run the TypeScript modules, so it runs in the web job.
 name: ci
 on:
@@ -20,6 +20,27 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run pytest -q --deselect tests/test_page_cypher.py
+  roundtrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TMPDIR: ${{ github.workspace }}/tmp
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: mkdir -p "$TMPDIR"
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: relate CLI 1.7.0, checked against the SHA-256 in its signed SHA256SUMS
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -sSfL -o "$HOME/.local/bin/relate" \
+            https://github.com/relatedb/relate/releases/download/v1.7.0/relate-linux-amd64
+          echo "9568b11f59f7755b77d0d4cb631d221cddedec65c47a3e3d287fa5d2dd5ca1e1  $HOME/.local/bin/relate" \
+            | sha256sum -c -
+          chmod +x "$HOME/.local/bin/relate"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: uv sync --locked
+      - name: seed, pantheon tasks and questions against a Neo4j container
+        run: uv run pytest -m e2e -q
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 20

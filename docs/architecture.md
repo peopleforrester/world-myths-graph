@@ -311,6 +311,27 @@ build is the truth, and each change is listed here.
   including a second visit that reopens the OPFS store. The Neo4j
   integration test arrives with step 5.
 
+## As built, 2027-01-01: the round trip (#4)
+
+Step 5 is built; `decisions.md` has the reasons.
+
+- **Seed.** `pipeline/seed.py` writes `data/graph.json` into a local seed store, creates one
+  uniqueness constraint on `key` per label on Neo4j, and runs `relate push` with a dry run
+  first. The shared graph is the `neo4j:2026.11.0-community` container in `compose.yaml`.
+- **Agents.** `pipeline/agents.py` runs the 33 tasks in turn. Each pulls its figures by `home`,
+  every node one hop from them and the flood stories into `stores/<pantheon>/`, runs
+  `pipeline/work.py` there with no network, then pushes only its own run's relationships with
+  `--query` and `--nodes-update skip`.
+- **Local work.** Cross-culture `SAME_FIGURE_AS {source: 'agent', rule: 'shared-identity', via}`
+  between two other-culture figures Wikidata links to one of the task's figures, and flood
+  `MOTIF_TAG {source: 'agent'}` from a figure to the flood motif, by story or by a Cypher
+  `SEARCH` over TF-IDF vectors of the descriptions. There is still no sentence-embedding model,
+  and the explorer's snapshot is still built from `data/graph.json`, not exported from Neo4j.
+- **Questions.** `pipeline/questions.py` holds the three demo questions, quoted in the README.
+- **Tests.** pytest unit tests cover the seed store, the pull and push statements, the local work
+  and the questions on Relate. `tests/test_roundtrip_e2e.py` runs seed, agents and questions
+  against a Neo4j container (Docker or Podman), in CI and in the E2E command.
+
 ## Decisions, 2026-12-09
 
 Michael's answers to the three open questions, plus a fourth direction:

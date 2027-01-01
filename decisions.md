@@ -244,3 +244,51 @@ with exit code 1", so the failing test could not be named.
   test becomes an annotation with its spec, line and error, and the public
   check-run API serves annotations without sign-in.
 - Elsewhere the reporter stays `list`, so local runs print as before.
+
+## 2027-01-01 · 2.2 · The relate pull and push round trip (#4)
+
+`pipeline/seed.py` loads `data/graph.json` into Neo4j: a fresh local seed store with a
+uniqueness constraint on `key` per label, the same constraints created on Neo4j (push makes
+none), then `relate push`. `pipeline/agents.py` runs one task per pantheon: `relate pull`, the
+local work in `pipeline/work.py`, `relate push --dry-run`, `relate push`.
+
+- **A task's slice is its figures by `home`.** Every figure with a home belongs to exactly one
+  task, where `MEMBER_OF` puts some in several pantheons and leaves most family members in none.
+  The pull adds every node one hop from those figures, the same-figure links among each figure's
+  partners, and the seven stories with their ends.
+- **Cross-culture links come from Wikidata's links alone.** Two figures of different homes that
+  Wikidata calls the same figure as one of the task's figures are proposed as the same figure
+  (`rule: 'shared-identity'`, `via` the bridging figure). Proposals are never used as evidence,
+  so no proposal builds on another. Start and end follow key order, as the loader writes
+  Wikidata's pairs, so Neo4j's directed `MERGE` meets the same relationship from either side.
+- **Tasks run in turn, not in parallel.** A pair can be bridged in two pantheons. Run in turn,
+  the second task pulls the first one's link among its figure's partners and does not propose it
+  again, so no two pushes write the same relationship.
+- **Flood tags are `(:Figure)-[:MOTIF_TAG]->(:Motif)`.** All seven stories already carry
+  `HAS_MOTIF` from their Wikidata class, and the explorer's schema keeps `HAS_MOTIF` for
+  stories, so a figure's tag has its own type. A figure is tagged when it appears in a flood
+  story (`rule: 'story'`) or when the vector search finds its description near "flood deluge"
+  (`rule: 'description'`, cosine 0.25 or more).
+- **The vectors are TF-IDF over the store's own descriptions.** No model, no download, no
+  network. Hashed bags of words were tried first and rejected: on one-word descriptions a hash
+  collision scored "Buddhist deity" and "Son of Hermes" as flood figures (cosine 0.30 and 0.21).
+  A sentence-embedding model was not tried; it would add a model download to the setup and a
+  large dependency to tag a handful of figures. The query uses only the motif's own words,
+  since "ship" and "waters" found a ship and sea gods.
+- **Push is scoped to the task's run.** `--query` returns the relationships with this task's
+  `by` and this run's `run`, and `--nodes-update skip` leaves the figures in Neo4j untouched, so
+  the local `embedding` vectors never leave the store. Each task counts its links and tags in
+  Neo4j after the push and stops the run on a shortfall.
+- **Versions.** The installer in the README always installs the latest relate CLI; CI pins
+  1.7.0, downloaded from the GitHub release and checked against its SHA-256 from the release's
+  signed `SHA256SUMS`. `relate-db` stays at 1.6.0 to match the WebAssembly build the
+  explorer's tests run; a store the 1.7.0 CLI wrote opened in `relate-db` 1.6.0. The container
+  is `neo4j:2026.11.0-community` (Docker Hub, 2026-12-28), publishing HTTP (relate's Query API)
+  and Bolt (Neo4j Browser) on 127.0.0.1 only, with a fixed password for that loopback container in `compose.yaml` and
+  `pipeline/remote.py`.
+- **Where it was checked.** The build host had Podman with no machine and no Docker, so no
+  Neo4j container could run there. Pull, work and push were run end to end against
+  `relate serve`, which serves the same HTTP Query API, and the e2e test's body passed there.
+  The e2e test against a Neo4j container runs in CI (`roundtrip` job) and in the E2E command.
+- **The loader reads Wikidata through the MediaWiki API**, as the 2026-12-09 entry records,
+  where the request names the query service.

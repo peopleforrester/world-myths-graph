@@ -20,6 +20,8 @@ answers recorded in its Decisions section.
 - [x] Deployed 2026-12-10 to https://peopleforrester.github.io/world-myths-graph/ (main 5097250); gallery screenshots in docs/images
 - [ ] Embeddings and Kindred spirits
 - [ ] Motif map
-- [ ] Local Neo4j container round trip with relate pull and push
+- [x] Round trip built (#4): `pipeline.seed` loads the graph into Neo4j, `pipeline.agents` runs 33 pantheon tasks (relate pull, local work with a vector search, dry-run push, relate push), README holds the three questions
+- [ ] Round trip run against a Neo4j container: the e2e test runs in CI's `roundtrip` job; the build host has no container runtime, so it was checked end to end against `relate serve` only
+- [ ] Terminal recording of the round trip, under 2 minutes, on a host with Docker
 - [x] Test commands in AGENTS.md (issue #1)
 - [ ] Write-up blanks filled in talks-knowledge, by issue
