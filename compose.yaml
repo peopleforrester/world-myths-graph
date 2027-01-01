@@ -1,0 +1,17 @@
+# ABOUTME: The shared graph for the round trip: Neo4j Community, HTTP on 7474 and Bolt on 7687, loopback only.
+# ABOUTME: pipeline/remote.py names the same address and password; `docker compose down` resets it.
+services:
+  neo4j:
+    image: neo4j:2026.11.0-community
+    container_name: world-myths-neo4j
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    environment:
+      NEO4J_AUTH: neo4j/world-myths-local
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p world-myths-local 'RETURN 1' || exit 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 36
+      start_period: 10s

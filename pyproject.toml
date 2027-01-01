@@ -19,7 +19,7 @@ line-length = 100
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["e2e: needs a Neo4j container and the relate CLI"]
+markers = ["e2e: needs Docker or Podman to run a Neo4j container, and the relate CLI"]
 addopts = "-m 'not e2e'"
 
 [dependency-groups]
