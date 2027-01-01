@@ -231,3 +231,16 @@ lacked (Thor at Q42952, a Zeus to Thor link, Aten).
   graphs without a fixture change.
 - The figure card's `elsewhere` list has no order, so the page-Cypher test checks
   that Jupiter appears anywhere in Zeus's list.
+
+## 2026-12-31 · Playwright failures show as public annotations on GitHub Actions (#35)
+
+The web job stayed red after #34, failing in `npx playwright test`, while every
+spec passed on the fixture snapshot in local Chrome, with 2 workers and with
+WebGL forced onto SwiftShader as on a runner with no GPU. The job log needs a
+signed-in account, and the check-run annotations held only "Process completed
+with exit code 1", so the failing test could not be named.
+
+- On GitHub Actions, Playwright adds its `github` reporter to `list`. Each failing
+  test becomes an annotation with its spec, line and error, and the public
+  check-run API serves annotations without sign-in.
+- Elsewhere the reporter stays `list`, so local runs print as before.
