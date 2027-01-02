@@ -22,6 +22,6 @@ answers recorded in its Decisions section.
 - [ ] Motif map
 - [x] Round trip built (#4): `pipeline.seed` loads the graph into Neo4j, `pipeline.agents` runs 33 pantheon tasks (relate pull, local work with a vector search, dry-run push, relate push), README holds the three questions
 - [ ] Round trip run against a Neo4j container: the e2e test runs in CI's `roundtrip` job; the build host has no container runtime, so it was checked end to end against `relate serve` only
-- [ ] Terminal recording of the round trip, under 2 minutes, on a host with Docker
+- [x] Terminal recording of the round trip (#39): `docs/roundtrip.cast`, 25 s against the compose.yaml container under Podman, linked from the README
 - [x] Test commands in AGENTS.md (issue #1)
 - [ ] Write-up blanks filled in talks-knowledge, by issue

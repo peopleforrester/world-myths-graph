@@ -292,3 +292,20 @@ local work in `pipeline/work.py`, `relate push --dry-run`, `relate push`.
   The e2e test against a Neo4j container runs in CI (`roundtrip` job) and in the E2E command.
 - **The loader reads Wikidata through the MediaWiki API**, as the 2026-12-09 entry records,
   where the request names the query service.
+
+## 2027-01-01 · Terminal recording of the round trip (#39)
+
+- **Recorded against the `compose.yaml` container under Podman.** This host has no Docker, so
+  a Podman 6.2.1 machine (libkrun, 2 CPUs, 3 GB) ran the container, started from
+  `compose.yaml` with podman-compose 1.6.0 (run through `uvx`, not a project dependency) and
+  left to report healthy before `uv run python -m pipeline.seed`. The machine's files lived in
+  the clone's ignored `tmp/` and were removed after the recording.
+- **asciinema 3.2.1, headless, 110x32.** `asciinema rec --headless --window-size 110x32
+  --command "uv run python -m pipeline.agents" docs/roundtrip.cast` writes asciicast v3. The
+  run took 24.7 s for 33 tasks and pushed 527 cross-culture links and 5 flood tags. The relate
+  CLI was 1.7.0, the version CI pins.
+- **No video file committed.** An agg 1.9.0 GIF came to 8.7 MB and an H.264 MP4 to 4.2 MB for 28
+  seconds of text. Devpost takes a video as a YouTube, Vimeo or Youku link, so a file in the
+  repo would not reach the entry; `agg docs/roundtrip.cast roundtrip.gif` makes one on demand.
+- **The cast shows the recording host's absolute store paths** in relate's `pulled ... to`
+  lines, since `pipeline.agents` passes relate an absolute `--database` path.

@@ -36,6 +36,8 @@ Then the one command:
 uv run python -m pipeline.agents
 ```
 
+[docs/roundtrip.cast](docs/roundtrip.cast) is a terminal recording of that command against the `compose.yaml` container, from the first pull to the three answers in 25 seconds. Play it with `asciinema play docs/roundtrip.cast`.
+
 Each of the 33 tasks, one after another:
 
 1. **`relate pull`** of its pantheon, every figure whose `home` it is, every node one hop from those figures, and the flood stories, into a new store under `stores/<pantheon>/`. The pull copies Neo4j's key constraints with the data.
